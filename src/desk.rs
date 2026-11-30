@@ -606,19 +606,36 @@ impl Desk {
     /// and store; `0` keeps them forever. Open rounds are never pruned, and nothing is
     /// pruned without a store.
     pub fn prune(&self, retention_days: u32) {
-        if retention_days == 0 || !self.is_persistent() {
+        let Some(expired) = self.expired(retention_days) else {
             return;
-        }
-        let max_age = Duration::from_secs(u64::from(retention_days) * 24 * 60 * 60);
+        };
         // Decided under the deleting lock: a round reopened meanwhile is not pruned.
-        let pruned = self.delete_where(|r| {
-            !r.is_open()
-                && r.finished_at
-                    .is_some_and(|at| at.elapsed().is_ok_and(|age| age > max_age))
-        });
+        let pruned = self.delete_where(expired);
         if pruned > 0 {
             log::info!("pruned {pruned} question round(s) finished over {retention_days} days ago");
         }
+    }
+
+    /// How many rounds [`Desk::prune`] with `retention_days` would delete right now.
+    pub fn prunable(&self, retention_days: u32) -> usize {
+        let Some(expired) = self.expired(retention_days) else {
+            return 0;
+        };
+        self.lock().rounds.iter().filter(|r| expired(r)).count()
+    }
+
+    /// Which rounds `retention_days` lets go: finished ones that finished longer ago.
+    /// `None` when nothing is pruned at all: with `0` (forever) or without a store.
+    fn expired(&self, retention_days: u32) -> Option<impl Fn(&Round) -> bool + use<>> {
+        if retention_days == 0 || !self.is_persistent() {
+            return None;
+        }
+        let max_age = Duration::from_secs(u64::from(retention_days) * 24 * 60 * 60);
+        Some(move |r: &Round| {
+            !r.is_open()
+                && r.finished_at
+                    .is_some_and(|at| at.elapsed().is_ok_and(|age| age > max_age))
+        })
     }
 
     /// Deletes a round from memory and its file, even while persistence is off; an open

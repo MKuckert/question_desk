@@ -290,3 +290,35 @@ async fn a_new_round_never_overwrites_a_skipped_file() {
     assert_eq!(std::fs::read_to_string(store.path_of("db-1")).unwrap(), "{");
     assert_eq!(h.desk.current().unwrap().id, "db-1@2");
 }
+
+#[tokio::test]
+async fn prunable_counts_what_a_prune_would_delete() {
+    let data = tempfile::tempdir().unwrap();
+    aged_store(data.path());
+    let h = start_in(data.path()).await;
+
+    assert_eq!(h.desk.prunable(365), 0);
+    assert_eq!(h.desk.prunable(30), 1, "the open round is never counted");
+    assert_eq!(h.desk.prunable(5), 2);
+    assert_eq!(h.desk.prunable(0), 0, "0 keeps rounds forever");
+    assert_eq!(history(&h), ["recent", "old"], "counting deletes nothing");
+
+    h.desk.prune(30);
+    assert_eq!(history(&h), ["recent"]);
+    assert_eq!(h.desk.prunable(30), 0);
+}
+
+#[tokio::test]
+async fn without_a_store_nothing_is_prunable() {
+    let data = tempfile::tempdir().unwrap();
+    aged_store(data.path());
+    let h = start_in(data.path()).await;
+    assert_eq!(h.desk.prunable(5), 2);
+
+    // Closing gives up the store but keeps the rounds in memory.
+    h.desk.close();
+    assert!(!h.desk.is_persistent());
+    assert_eq!(h.desk.prunable(5), 0);
+    h.desk.prune(5);
+    assert_eq!(history(&h), ["recent", "old"]);
+}

@@ -146,6 +146,8 @@ enum Dialog {
     /// Delete every round of the Agent Session with this label.
     DeleteSession(String),
     ClearHistory,
+    /// Save the settings form although its retention deletes finished rounds.
+    SavePruning(u32),
 }
 
 struct App {
@@ -1238,12 +1240,12 @@ impl App {
         };
         let (title, text, confirm) = match &dialog {
             Dialog::Cancel => (
-                "Cancel this round?",
+                "Cancel this round?".to_owned(),
                 "The Agent receives the answers you gave so far, marked as cancelled.".to_owned(),
                 "Cancel round",
             ),
             Dialog::SubmitUnanswered => (
-                "Submit with unanswered questions?",
+                "Submit with unanswered questions?".to_owned(),
                 format!(
                     "{} question(s) have no answer. The Agent is told which ones.",
                     round.map_or(0, |r| r.unanswered().len())
@@ -1251,7 +1253,7 @@ impl App {
                 "Submit anyway",
             ),
             Dialog::CloseUnsaved(failed) => (
-                "Quit without saving?",
+                "Quit without saving?".to_owned(),
                 format!(
                     "The latest changes to {failed} round(s) could not be written to disk, \
                      e.g. because it is full; they are lost when you quit. Free up space \
@@ -1260,7 +1262,7 @@ impl App {
                 "Quit anyway",
             ),
             Dialog::Close => (
-                "Close the Question Desk?",
+                "Close the Question Desk?".to_owned(),
                 "All open rounds are cancelled; their Agents receive the answers given so far."
                     .to_owned(),
                 "Cancel rounds and quit",
@@ -1273,7 +1275,7 @@ impl App {
                     .map_or_else(|| "The round".to_owned(), |t| format!("“{t}”"));
                 let open = round.is_some_and(|r| r.status == crate::store::Status::Open);
                 (
-                    "Delete this round?",
+                    "Delete this round?".to_owned(),
                     format!(
                         "{name} is removed from this list and from disk.{}",
                         if open {
@@ -1286,7 +1288,7 @@ impl App {
                 )
             }
             Dialog::DeleteSession(label) => (
-                "Delete this Agent Session?",
+                "Delete this Agent Session?".to_owned(),
                 format!(
                     "All rounds of “{label}”, open and finished, are removed from this list \
                      and from disk. Open ones are cancelled first."
@@ -1294,7 +1296,7 @@ impl App {
                 "Delete all its rounds",
             ),
             Dialog::ClearHistory => (
-                "Clear all History?",
+                "Clear all History?".to_owned(),
                 format!(
                     "All {} finished round(s) are removed from this list and from disk. Open \
                      rounds stay.",
@@ -1302,6 +1304,18 @@ impl App {
                 ),
                 "Clear History",
             ),
+            Dialog::SavePruning(days) => {
+                let count = self.desk.prunable(*days);
+                (
+                    format!("Delete {count} finished round(s)?"),
+                    format!(
+                        "They finished more than {days} day(s) ago, so the new retention \
+                         removes them from History and from disk when the settings are saved. \
+                         This cannot be undone."
+                    ),
+                    "Delete",
+                )
+            }
         };
         let dismiss = match &dialog {
             Dialog::Cancel | Dialog::SubmitUnanswered | Dialog::Close => "Keep answering",
@@ -1360,6 +1374,7 @@ impl App {
                     Dialog::DeleteRound(id) => self.desk.delete(&id),
                     Dialog::DeleteSession(label) => self.desk.delete_session(&label),
                     Dialog::ClearHistory => self.desk.clear_history(),
+                    Dialog::SavePruning(days) => self.save_settings_confirmed(days),
                 }
             }
             Some(false) => self.dialog = None,
@@ -1541,8 +1556,27 @@ impl App {
         }
     }
 
-    /// Restarts the server with the form's settings and writes them to the config file.
-    /// Returns whether the dialog may close; otherwise `form.error` says why not.
+    /// Saves the settings form once the user confirmed that its retention deletes
+    /// `retention_days`' worth of finished rounds; closes it if that worked.
+    fn save_settings_confirmed(&mut self, retention_days: u32) {
+        let Some(mut form) = self.settings.take() else {
+            return;
+        };
+        let close = match form.config() {
+            // The form cannot change under the confirmation; this guards against it anyway.
+            Ok(config) if config.retention_days == retention_days => {
+                self.apply_settings(&mut form, config)
+            }
+            _ => false,
+        };
+        if !close {
+            self.settings = Some(form);
+        }
+    }
+
+    /// Saves the form's settings, after asking first if its retention deletes finished
+    /// rounds. Returns whether the dialog may close; otherwise `form.error` says why not,
+    /// or a confirmation is up.
     fn save_settings(&mut self, form: &mut SettingsForm) -> bool {
         let config = match form.config() {
             Ok(config) => config,
@@ -1551,6 +1585,16 @@ impl App {
                 return false;
             }
         };
+        if self.desk.prunable(config.retention_days) > 0 {
+            self.dialog = Some(Dialog::SavePruning(config.retention_days));
+            return false;
+        }
+        self.apply_settings(form, config)
+    }
+
+    /// Restarts the server with `config`, writes it to the config file and, once saved,
+    /// prunes by its retention. Returns whether the dialog may close.
+    fn apply_settings(&mut self, form: &mut SettingsForm, config: Config) -> bool {
         let server_changed = (&config.host, config.port, &config.bearer_token)
             != (
                 &self.config.host,
@@ -1569,11 +1613,12 @@ impl App {
             self.status = server_status(result);
         }
         self.config = config.clone();
-        // Storage settings wait for the restart; the retention applies at once.
-        self.desk.prune(config.retention_days);
         match config::save(&config) {
             Ok(path) => {
                 log::info!("saved settings to {}", path.display());
+                // Storage settings wait for the restart; the retention applies at once,
+                // but only once saved: a failed save deletes nothing.
+                self.desk.prune(config.retention_days);
                 true
             }
             Err(e) => {
