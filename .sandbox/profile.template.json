@@ -4,13 +4,20 @@
   "groups": { "include": ["rust_runtime"] },
   "meta": {
     "name": "ask_user_question_ui",
-    "version": "11"
+    "version": "12"
   },
   "workdir": {
     "access": "readwrite"
   },
   "filesystem": {
-    "allow": ["~/.cargo/", "~/Library/Application Support/question-desk", "~/.agents/skills/", "~/.config/question-desk"],
+    "allow": [
+      "~/.cargo/",
+      "~/Library/Application Support/question-desk",
+      "~/.agents/skills/",
+      "~/.config/question-desk",
+      "~/repos/ask_user_question_ui"
+    ],
+    "read": ["~/.config/gh", "~/.CFUserTextEncoding"],
     "deny": ["~/.gitconfig"],
     "read_file": [
       "~/.gitconfig-private",
@@ -20,7 +27,6 @@
       "~/.bashrc",
       "~/.bashprofile"
     ],
-    "read": ["~/.CFUserTextEncoding"],
     "bypass_protection": ["~/.bashrc", "~/.bashprofile"]
   },
   "network": {
