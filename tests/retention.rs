@@ -87,6 +87,7 @@ async fn finished_rounds_older_than_the_retention_are_pruned() {
     let h = start_in(data.path()).await;
 
     housekeeping::run(&h.desk, &config).unwrap();
+    h.desk.flush();
     assert_eq!(
         files(data.path()),
         ["broken.json", "open.json", "recent.json"]
@@ -153,6 +154,7 @@ async fn deleting_an_open_round_cancels_it_first() {
     assert!(h.desk.sessions().is_empty());
     assert!(h.desk.history().is_empty());
     assert!(h.desk.current().is_none());
+    h.desk.flush();
     assert!(files(data.path()).is_empty());
 }
 
@@ -171,6 +173,7 @@ async fn a_whole_agent_session_or_all_history_can_be_deleted() {
         ask.await.unwrap().structured_content.unwrap()["status"],
         json!("cancelled")
     );
+    h.desk.flush();
     assert_eq!(
         files(data.path()),
         ["broken.json", "old.json", "open.json", "recent.json"]
@@ -178,6 +181,7 @@ async fn a_whole_agent_session_or_all_history_can_be_deleted() {
 
     h.desk.clear_history();
     assert!(h.desk.history().is_empty());
+    h.desk.flush();
     assert_eq!(files(data.path()), ["broken.json", "open.json"]);
     assert_eq!(h.appeared("open").await.ticket, "open");
 }
@@ -247,6 +251,7 @@ async fn storage_settings_wait_for_the_restart() {
     let _ask =
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
+    h.desk.flush();
     assert_eq!(files(old.path()), ["db-1.json"]);
     assert!(files(new.path()).is_empty());
 }
@@ -286,6 +291,7 @@ async fn a_new_round_never_overwrites_a_skipped_file() {
     let _ask =
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
+    h.desk.flush();
     assert_eq!(files(data.path()), ["db-1.json", "db-1@2.json"]);
     assert_eq!(std::fs::read_to_string(store.path_of("db-1")).unwrap(), "{");
     assert_eq!(h.desk.current().unwrap().id, "db-1@2");

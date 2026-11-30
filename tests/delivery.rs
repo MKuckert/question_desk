@@ -35,6 +35,7 @@ async fn a_delivered_ticket_with_different_questions_opens_a_new_round() {
     let h = start_in(dir.path()).await;
     delivered(&h, db_round("db-1")).await;
     let old_file = dir.path().join("rounds").join("db-1.json");
+    h.desk.flush();
     let old = std::fs::read_to_string(&old_file).unwrap();
     assert!(old.contains("\"delivered_at\""), "{old}");
 
@@ -54,6 +55,7 @@ async fn a_delivered_ticket_with_different_questions_opens_a_new_round() {
         ask.await.unwrap().structured_content.unwrap()["status"],
         json!("cancelled")
     );
+    h.desk.flush();
     assert_eq!(std::fs::read_to_string(&old_file).unwrap(), old);
 }
 

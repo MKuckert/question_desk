@@ -61,8 +61,12 @@ async fn drafts_are_written_about_a_second_after_the_last_edit() {
     let _ask =
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
-    h.desk.set_note("draft");
     let file = dir.path().join("rounds").join("db-1.json");
+    // The writer thread writes the new round shortly; drafts only after a rest.
+    while !file.exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    h.desk.set_note("draft");
     assert!(!std::fs::read_to_string(&file).unwrap().contains("draft"));
     tokio::time::sleep(Duration::from_millis(1600)).await;
     assert!(std::fs::read_to_string(&file).unwrap().contains("draft"));
@@ -184,6 +188,7 @@ async fn a_failed_write_is_tried_again_until_it_succeeds() {
     let _ask =
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
+    h.desk.flush();
     // A directory in the file's place makes the write fail.
     let file = dir.path().join("rounds").join("db-1.json");
     std::fs::remove_file(&file).unwrap();

@@ -5,10 +5,8 @@
 //! HTTP types cross this interface.
 
 use std::{
-    collections::HashMap,
-    ops::{Deref, DerefMut},
     path::PathBuf,
-    sync::{Arc, Condvar, Mutex, MutexGuard, Weak},
+    sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -19,6 +17,7 @@ use crate::{
     schema::{AskInput, Question},
     search,
     store::{self, DraftAnswer, Store, StoreLock, StoredRound},
+    writer::Writer,
 };
 
 /// How long draft edits rest before they are written.
@@ -31,7 +30,6 @@ pub const REDELIVERY_GRACE: Duration = Duration::from_secs(120);
 #[derive(Clone, Default)]
 pub struct Desk {
     state: Arc<Mutex<State>>,
-    disk: Arc<DiskQueue>,
     listener: Arc<Mutex<Option<Listener>>>,
 }
 
@@ -53,17 +51,10 @@ struct State {
     /// The id of the selected round.
     selected: Option<String>,
     /// Where rounds are persisted, fixed at startup; `None` keeps them in memory only.
-    store: Option<Store>,
-    /// Keeps other Question Desks out of `store` until the quit.
-    store_lock: Option<StoreLock>,
+    persist: Option<Persist>,
     /// The data dir persistence is configured for but cannot use, e.g. because another
     /// Question Desk uses it; until the UI took it.
     unavailable: Option<StorageUnavailable>,
-    /// File writes decided under the lock, carried out once it is released (see
-    /// [`Locked`]).
-    jobs: Vec<Job>,
-    /// The sequence number of the last queued [`Job`].
-    last_job: u64,
     /// The filter's terms; open rounds and History show only matching rounds.
     filter: Vec<String>,
 }
@@ -357,165 +348,13 @@ impl Redelivery {
     }
 }
 
-/// A file operation on one round, decided under the state lock.
-struct Job {
-    /// Later jobs on the same file win, whichever thread gets to the disk first.
-    seq: u64,
+/// The store rounds are written to, while this desk has it.
+struct Persist {
     store: Store,
-    id: String,
-    /// `None` removes the file.
-    write: Option<StoredRound>,
-}
-
-/// How long a failed write rests before the draft writer tries it again.
-const RETRY_DELAY: Duration = Duration::from_secs(5);
-
-/// Carries out the [`Job`]s, and tells when all queued ones are done.
-#[derive(Default)]
-struct DiskQueue {
-    /// Taken only while `state` is not held, so disk I/O never holds up the desk.
-    disk: Mutex<Disk>,
-    /// Batches taken from the state but not carried out yet; counted up under the state
-    /// lock, so whoever takes it later sees them.
-    pending: Mutex<usize>,
-    idle: Condvar,
-}
-
-impl DiskQueue {
-    /// Counts a batch as pending; call it while holding the state lock.
-    fn begin(&self) {
-        *self.pending.lock().expect("pending lock is never poisoned") += 1;
-    }
-
-    /// Carries out a batch counted by [`DiskQueue::begin`].
-    fn run(&self, jobs: Vec<Job>) {
-        self.disk
-            .lock()
-            .expect("disk lock is never poisoned")
-            .run(jobs);
-        let mut pending = self.pending.lock().expect("pending lock is never poisoned");
-        *pending -= 1;
-        if *pending == 0 {
-            self.idle.notify_all();
-        }
-    }
-
-    /// Waits until every batch counted so far is carried out.
-    fn wait_idle(&self) {
-        let pending = self.pending.lock().expect("pending lock is never poisoned");
-        drop(
-            self.idle
-                .wait_while(pending, |n| *n > 0)
-                .expect("pending lock is never poisoned"),
-        );
-    }
-
-    /// Tries the failed writes again, if they have rested for `delay`; returns how many
-    /// still fail.
-    fn retry(&self, delay: Duration) -> usize {
-        let mut disk = self.disk.lock().expect("disk lock is never poisoned");
-        disk.retry(delay);
-        disk.failed.len()
-    }
-}
-
-/// The sequence number of the last job carried out per file, and the jobs that failed.
-#[derive(Default)]
-struct Disk {
-    done: HashMap<PathBuf, u64>,
-    /// The latest failed job per file, until it or a later job on the file succeeds.
-    failed: HashMap<PathBuf, Job>,
-    /// When a job last failed.
-    failed_at: Option<Instant>,
-}
-
-impl Disk {
-    fn run(&mut self, mut jobs: Vec<Job>) {
-        // Failed jobs go first: they are older than any new job on the same file.
-        let mut retries: Vec<Job> = self.failed.drain().map(|(_, job)| job).collect();
-        retries.sort_by_key(|job| job.seq);
-        retries.append(&mut jobs);
-        for job in retries {
-            let path = job.store.path_of(&job.id);
-            if self.done.get(&path).is_some_and(|&seq| seq > job.seq)
-                || self.failed.get(&path).is_some_and(|f| f.seq > job.seq)
-            {
-                continue;
-            }
-            let result = match &job.write {
-                Some(round) => job.store.save(round),
-                None => job.store.remove(&job.id),
-            };
-            match result {
-                Ok(()) => {
-                    self.failed.remove(&path);
-                    self.done.insert(path, job.seq);
-                }
-                Err(e) => {
-                    let action = if job.write.is_some() {
-                        "save"
-                    } else {
-                        "delete"
-                    };
-                    log::error!(
-                        "cannot {action} question round {:?}, trying again later: {e}",
-                        job.id
-                    );
-                    self.failed_at = Some(Instant::now());
-                    self.failed.insert(path, job);
-                }
-            }
-        }
-    }
-
-    fn retry(&mut self, delay: Duration) {
-        if !self.failed.is_empty() && self.failed_at.is_none_or(|at| at.elapsed() >= delay) {
-            self.run(Vec::new());
-        }
-    }
-}
-
-/// The locked desk state. The file writes queued meanwhile run when it is released, so
-/// the UI, the draft writer and Agent calls never wait for the disk while holding it.
-struct Locked<'a> {
-    state: Option<MutexGuard<'a, State>>,
-    disk: &'a DiskQueue,
-}
-
-impl<'a> Locked<'a> {
-    fn new(state: &'a Mutex<State>, disk: &'a DiskQueue) -> Self {
-        Self {
-            state: Some(state.lock().expect("desk state is never poisoned")),
-            disk,
-        }
-    }
-}
-
-impl Deref for Locked<'_> {
-    type Target = State;
-
-    fn deref(&self) -> &State {
-        self.state.as_ref().expect("held until dropped")
-    }
-}
-
-impl DerefMut for Locked<'_> {
-    fn deref_mut(&mut self) -> &mut State {
-        self.state.as_mut().expect("held until dropped")
-    }
-}
-
-impl Drop for Locked<'_> {
-    fn drop(&mut self) {
-        let mut state = self.state.take().expect("held until dropped");
-        let jobs = std::mem::take(&mut state.jobs);
-        if jobs.is_empty() {
-            return;
-        }
-        self.disk.begin();
-        drop(state);
-        self.disk.run(jobs);
-    }
+    /// Sent every change while the state is locked, so it writes them in order.
+    writer: Writer,
+    /// Keeps other Question Desks out of `store` until the quit.
+    _lock: StoreLock,
 }
 
 /// Where and whether rounds are stored (see `config.toml`).
@@ -561,7 +400,7 @@ impl Desk {
     /// empty and keeps its rounds in memory (see [`Desk::take_storage_unavailable`]).
     pub fn with_store(store: Store) -> Self {
         let desk = Desk::default();
-        let lock = match store.lock() {
+        let store_lock = match store.lock() {
             Ok(lock) => lock,
             Err(e) => {
                 log::warn!(
@@ -576,25 +415,25 @@ impl Desk {
             }
         };
         let loaded = store.load();
-        {
-            let mut state = desk.lock();
-            state.rounds = loaded.rounds.into_iter().map(Round::restore).collect();
-            state.rounds.sort_by_key(|r| r.opened_at);
-            state.store = Some(store);
-            state.store_lock = Some(lock);
-            state.select_first_open();
-        }
-        desk.start_draft_writer();
+        // The writer sends rested drafts to itself; it holds the state weakly, so that
+        // dropping the desk ends it.
+        let weak = Arc::downgrade(&desk.state);
+        let writer = Writer::spawn(store.clone(), move || {
+            if let Some(state) = weak.upgrade() {
+                lock(&state).write_drafts(DRAFT_DELAY);
+            }
+        });
+        let mut state = desk.lock();
+        state.rounds = loaded.rounds.into_iter().map(Round::restore).collect();
+        state.rounds.sort_by_key(|r| r.opened_at);
+        state.persist = Some(Persist {
+            store,
+            writer,
+            _lock: store_lock,
+        });
+        state.select_first_open();
+        drop(state);
         desk
-    }
-
-    fn start_draft_writer(&self) {
-        let weak = Arc::downgrade(&self.state);
-        let disk = self.disk.clone();
-        std::thread::Builder::new()
-            .name("draft-writer".into())
-            .spawn(move || write_drafts_until_dropped(weak, disk))
-            .expect("draft writer thread starts");
     }
 
     /// Why rounds are kept in memory although persistence is on; told once.
@@ -674,8 +513,8 @@ impl Desk {
                 request.decision.send_replace(Some(false));
             }
             let round = state.rounds.remove(i);
-            if let Some(store) = state.store.clone() {
-                state.queue(&store, &round.id, None);
+            if let Some(persist) = &state.persist {
+                persist.writer.remove(round.id.clone());
             }
             if state.selected.as_ref() == Some(&round.id) {
                 state.selected = None;
@@ -694,29 +533,39 @@ impl Desk {
 
     /// Whether rounds are written to a store and so survive a quit.
     pub fn is_persistent(&self) -> bool {
-        self.lock().store.is_some()
+        self.lock().persist.is_some()
     }
 
     /// Writes all unsaved drafts, e.g. on quit, and returns once every write queued so
     /// far is done, failed ones tried once more. Returns how many rounds' latest state
     /// could still not be written (or removed): it is lost on quit.
     pub fn flush(&self) -> usize {
-        self.lock().write_drafts(Duration::ZERO);
-        self.disk.wait_idle();
-        self.disk.retry(Duration::ZERO)
+        let writer = {
+            let mut state = self.lock();
+            state.write_drafts(Duration::ZERO);
+            state.persist.as_ref().map(|p| p.writer.clone())
+        };
+        // Not under the lock: the writer's tick takes it.
+        writer.map_or(0, |w| w.flush())
     }
 
     /// Writes everything like [`Desk::flush`], then stops storing and lets other Question
     /// Desks use the data dir: the quit.
     pub fn close(&self) {
-        self.flush();
-        let mut state = self.lock();
-        state.store = None;
-        state.store_lock = None;
+        let persist = {
+            let mut state = self.lock();
+            state.write_drafts(Duration::ZERO);
+            state.persist.take()
+        };
+        if let Some(persist) = persist {
+            persist.writer.flush();
+            // Releases the data dir only now, after the last write.
+            drop(persist);
+        }
     }
 
-    fn lock(&self) -> Locked<'_> {
-        Locked::new(&self.state, &self.disk)
+    fn lock(&self) -> MutexGuard<'_, State> {
+        lock(&self.state)
     }
 
     /// Takes the result of the finished round `attached` belongs to and marks the round
@@ -1302,7 +1151,7 @@ impl State {
     fn new_id(&self, ticket: &str) -> String {
         let taken = |id: &str| {
             self.rounds.iter().any(|r| r.id == id)
-                || self.store.as_ref().is_some_and(|s| s.exists(id))
+                || self.persist.as_ref().is_some_and(|p| p.store.exists(id))
         };
         if !taken(ticket) {
             return ticket.to_owned();
@@ -1313,26 +1162,13 @@ impl State {
             .expect("some suffix is free")
     }
 
-    /// Queues writing round `i` to the store, if there is one.
+    /// Sends round `i` to the writer, if there is a store.
     fn save(&mut self, i: usize) {
         let round = &mut self.rounds[i];
         round.dirty_since = None;
-        let Some(store) = self.store.clone() else {
-            return;
-        };
-        let (id, stored) = (round.id.clone(), round.to_stored());
-        self.queue(&store, &id, Some(stored));
-    }
-
-    /// Queues a write (`None`: removal) of the file of round `id` in `store`.
-    fn queue(&mut self, store: &Store, id: &str, write: Option<StoredRound>) {
-        self.last_job += 1;
-        self.jobs.push(Job {
-            seq: self.last_job,
-            store: store.clone(),
-            id: id.to_owned(),
-            write,
-        });
+        if let Some(persist) = &self.persist {
+            persist.writer.write(round.to_stored());
+        }
     }
 
     /// Writes the drafts that have rested for at least `delay`.
@@ -1350,15 +1186,8 @@ impl State {
     }
 }
 
-/// Writes rested drafts every quarter second, and tries failed writes again, until the
-/// desk is gone.
-fn write_drafts_until_dropped(state: Weak<Mutex<State>>, disk: Arc<DiskQueue>) {
-    loop {
-        std::thread::sleep(Duration::from_millis(250));
-        let Some(state) = state.upgrade() else { return };
-        Locked::new(&state, &disk).write_drafts(DRAFT_DELAY);
-        disk.retry(RETRY_DELAY);
-    }
+fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock().expect("desk state is never poisoned")
 }
 
 impl Round {

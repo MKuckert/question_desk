@@ -226,6 +226,7 @@ async fn the_json_export_is_the_stored_file() {
     h.desk.submit();
     ask.await.unwrap();
 
+    h.desk.flush();
     let exported = h.desk.export_json("db-1").unwrap();
     let stored = std::fs::read_to_string(dir.path().join("rounds/db-1.json")).unwrap();
     assert_eq!(exported, stored);
