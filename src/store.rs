@@ -95,7 +95,7 @@ pub fn to_json(round: &StoredRound) -> String {
 }
 
 /// Parses a round file, migrating older versions. Questions an Agent could not have asked
-/// (e.g. none at all) make it unreadable.
+/// (e.g. none at all), or a status its timestamps contradict, make it unreadable.
 pub fn from_json(text: &str) -> Result<StoredRound, LoadError> {
     let mut value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| LoadError::Unreadable(e.to_string()))?;
@@ -113,7 +113,23 @@ pub fn from_json(text: &str) -> Result<StoredRound, LoadError> {
     let round: StoredRound =
         serde_json::from_value(value).map_err(|e| LoadError::Unreadable(e.to_string()))?;
     crate::schema::validate_questions(&round.questions).map_err(LoadError::Unreadable)?;
+    validate_status(&round).map_err(LoadError::Unreadable)?;
     Ok(round)
+}
+
+/// Only a finished round has finished, and only a finished round can have been
+/// Delivered. A finished round without `finished_at` is tolerated: it counts as finished
+/// when it opened.
+fn validate_status(round: &StoredRound) -> Result<(), String> {
+    if round.status == Status::Open {
+        if round.finished_at.is_some() {
+            return Err("an open round has `finished_at`".into());
+        }
+        if round.delivered_at.is_some() {
+            return Err("an open round has `delivered_at`".into());
+        }
+    }
+    Ok(())
 }
 
 /// Lifts a file of `version` to the current format, one version at a time.

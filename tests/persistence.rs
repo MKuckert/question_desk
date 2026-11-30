@@ -151,6 +151,32 @@ async fn corrupt_and_newer_files_are_skipped_and_left_untouched() {
 }
 
 #[tokio::test]
+async fn an_open_round_marked_delivered_is_skipped_and_its_ticket_stays_usable() {
+    let dir = tempfile::tempdir().unwrap();
+    let rounds = dir.path().join("rounds");
+    std::fs::create_dir_all(&rounds).unwrap();
+    let file = rounds.join("t1.json");
+    let contradictory = r#"{"version":1,"id":"t1","ticket":"t1","session":"x","questions":[{"question":"Q?","header":"H"}],"answers":[{}],"status":"open","opened_at":"2026-01-01T00:00:00Z","delivered_at":"2026-01-01T00:01:00Z"}"#;
+    std::fs::write(&file, contradictory).unwrap();
+
+    let h = start_in(dir.path()).await;
+    assert!(h.desk.sessions().is_empty(), "the file is skipped");
+    // Picking up its Ticket used to panic while holding the desk state lock.
+    assert!(h.desk.pickup("t1", None).is_none());
+    let agent = h.agent().await;
+    let result = call(&agent, "wait_for_answers", json!({ "ticket": "t1" })).await;
+    assert_eq!(result.is_error, Some(true), "{}", text(&result));
+    assert!(h.desk.redeliveries().is_empty(), "the desk still answers");
+    quit(h);
+
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        contradictory.as_bytes(),
+        "left byte-identical"
+    );
+}
+
+#[tokio::test]
 async fn a_failed_write_is_tried_again_until_it_succeeds() {
     let dir = tempfile::tempdir().unwrap();
     let h = start_in(dir.path()).await;

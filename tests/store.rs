@@ -139,3 +139,36 @@ fn a_round_no_agent_could_have_asked_is_unreadable() {
         Err(LoadError::Unreadable(e)) if e.contains("at least one question")
     ));
 }
+
+#[test]
+fn an_open_round_that_finished_or_was_delivered_is_unreadable() {
+    let mut open = round("db-1");
+    open.status = Status::Open;
+    open.finished_at = None;
+    assert!(store::from_json(&store::to_json(&open)).is_ok());
+
+    let mut finished = open.clone();
+    finished.finished_at = Some("2026-11-23T10:05:00Z".parse().unwrap());
+    assert!(matches!(
+        store::from_json(&store::to_json(&finished)),
+        Err(LoadError::Unreadable(e)) if e.contains("finished_at")
+    ));
+
+    let mut delivered = open.clone();
+    delivered.delivered_at = Some("2026-11-23T10:06:00Z".parse().unwrap());
+    assert!(matches!(
+        store::from_json(&store::to_json(&delivered)),
+        Err(LoadError::Unreadable(e)) if e.contains("delivered_at")
+    ));
+}
+
+#[test]
+fn a_finished_round_without_finished_at_is_still_readable() {
+    let mut answered = round("db-1");
+    answered.finished_at = None;
+    answered.delivered_at = Some("2026-11-23T10:06:00Z".parse().unwrap());
+    assert_eq!(
+        store::from_json(&store::to_json(&answered)).unwrap(),
+        answered
+    );
+}
