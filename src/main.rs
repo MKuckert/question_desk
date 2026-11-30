@@ -13,9 +13,9 @@ fn main() -> eframe::Result {
         log::warn!("no home directory: question rounds are kept in memory only");
     }
     let desk = Desk::new(storage);
-    // Prunes now and daily, re-reading the config each time.
+    // Prunes now and hourly, re-reading the config each time.
     if let Some(path) = config::path() {
-        housekeeping::spawn_daily(desk.clone(), path);
+        housekeeping::spawn_hourly(desk.clone(), path);
     }
     let server = ServerControl::new(desk.clone());
     ui::run(desk, server, config)

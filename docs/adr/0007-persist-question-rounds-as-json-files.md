@@ -21,7 +21,7 @@ The server cannot know whether an Agent *saw* a result: Claude Code backgrounds 
 
 **Format evolution.** Each file carries a `version`; older versions are migrated in memory on load. Unparseable files and files from a newer version are skipped in place with a warning. They are never modified or pruned.
 
-**Retention.** Finished rounds are pruned `retention_days` (default 90, `0` = forever) after they finished. Pruning runs at startup and then daily, and re-reads `config.toml` first. Open rounds are never pruned. `data_dir` and a persistence on/off switch are also settings; both take effect at the next start only, so the desk uses one store (or none) for its whole run.
+**Retention.** Finished rounds are pruned `retention_days` (default 90, `0` = forever) after they finished. Pruning runs at startup and then hourly (a timer does not run while the machine sleeps, so a daily one could skip days), and re-reads `config.toml` first. Open rounds are never pruned. `data_dir` and a persistence on/off switch are also settings; both take effect at the next start only, so the desk uses one store (or none) for its whole run.
 
 **Ticket release on Delivery.** A finished round is *Delivered* once its result was written to an HTTP response; this releases its Ticket. After that:
 - `ask_user_question` with the Ticket and **different** Questions opens a new round. The old one stays in History.
