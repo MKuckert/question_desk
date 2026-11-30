@@ -24,8 +24,8 @@ pub(crate) struct Writer {
 }
 
 enum Job {
-    Write(Box<StoredRound>),
-    Remove(String),
+    /// A change to the file of the round with this id.
+    Change(String, Change),
     /// Replies how many rounds' latest state still cannot be written, once every job sent
     /// before is done and failed ones were tried again.
     Flush(mpsc::Sender<usize>),
@@ -44,11 +44,11 @@ impl Writer {
     }
 
     pub(crate) fn write(&self, round: StoredRound) {
-        self.send(Job::Write(Box::new(round)));
+        self.send(Job::Change(round.id.clone(), Some(Box::new(round))));
     }
 
     pub(crate) fn remove(&self, id: String) {
-        self.send(Job::Remove(id));
+        self.send(Job::Change(id, None));
     }
 
     /// Waits until every job sent so far is done, failed ones tried once more, and returns
@@ -67,7 +67,7 @@ impl Writer {
 }
 
 /// A write (`Some`) or removal (`None`) of one round's file.
-type Change = Option<StoredRound>;
+type Change = Option<Box<StoredRound>>;
 
 fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
     // The latest change per round id that failed, until it or a later one succeeds.
@@ -76,35 +76,16 @@ fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
     let mut next_tick = Instant::now() + TICK;
     loop {
         match inbox.recv_timeout(next_tick.saturating_duration_since(Instant::now())) {
-            Ok(job) => {
-                // Take what else is queued: only the last change per round is written.
-                let batch: Vec<Job> = std::iter::once(job).chain(inbox.try_iter()).collect();
-                let mut changes: Vec<(String, Change)> = Vec::new();
-                let mut replies = Vec::new();
-                for job in batch {
-                    let (id, change) = match job {
-                        Job::Write(round) => (round.id.clone(), Some(*round)),
-                        Job::Remove(id) => (id, None),
-                        Job::Flush(reply) => {
-                            replies.push(reply);
-                            continue;
-                        }
-                    };
-                    failed.remove(&id);
-                    changes.retain(|(other, _)| *other != id);
-                    changes.push((id, change));
-                }
-                for (id, change) in changes {
-                    if !apply(store, &id, &change) {
-                        failed.insert(id, change);
-                        failed_at = Instant::now();
-                    }
-                }
-                if !replies.is_empty() {
-                    retry(store, &mut failed);
-                    for reply in replies {
-                        let _ = reply.send(failed.len());
-                    }
+            Ok(Job::Flush(reply)) => {
+                retry(store, &mut failed);
+                let _ = reply.send(failed.len());
+            }
+            Ok(Job::Change(id, change)) => {
+                // This change supersedes an older failed one on the same file.
+                failed.remove(&id);
+                if !apply(store, &id, &change) {
+                    failed.insert(id, change);
+                    failed_at = Instant::now();
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
