@@ -111,7 +111,7 @@ Run only the Agent in the sandbox. Its profile needs network access to `127.0.0.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `ticket` | yes | Agent-chosen id, `[A-Za-z0-9._-]`, e.g. `db-choice-7f3`. Reuse it to pick up the answers after a dropped call. |
+| `ticket` | yes | Agent-chosen id, `[A-Za-z0-9._-]`, not a Windows device name (`con`, `nul.x`, `com1`, …), e.g. `db-choice-7f3`. Reuse it to pick up the answers after a dropped call. |
 | `questions[]` | yes | `question` (unique), `header`, optional `body` (Markdown), `options[]` (`label`, `description`, optional `preview`), `multiSelect`, optional `recommended`. |
 | `title` | no | What the round is about. |
 | `source` | no | Project or working directory, to tell Agents apart. |

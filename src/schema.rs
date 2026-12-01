@@ -167,7 +167,28 @@ pub fn validate_ticket(ticket: &str) -> Result<(), String> {
             "`ticket` contains {c:?}; only A-Z, a-z, 0-9, `.`, `_` and `-` are allowed"
         ));
     }
+    if is_windows_device_name(ticket) {
+        return Err(format!(
+            "`ticket` {ticket:?} is a reserved device name on Windows; choose another id, e.g. with a random suffix"
+        ));
+    }
     Ok(())
+}
+
+/// Whether Windows reserves `ticket` as a device name (`CON`, `NUL`, `COM1`, …), any
+/// case and with any extension: it cannot be a file name there, and the Ticket names
+/// the round's file.
+fn is_windows_device_name(ticket: &str) -> bool {
+    let stem = ticket
+        .split('.')
+        .next()
+        .unwrap_or(ticket)
+        .to_ascii_uppercase();
+    match stem.as_bytes() {
+        [a, b, c] => matches!(&[*a, *b, *c], b"CON" | b"PRN" | b"AUX" | b"NUL"),
+        [a, b, c, digit] => matches!(&[*a, *b, *c], b"COM" | b"LPT") && digit.is_ascii_digit(),
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -205,4 +226,31 @@ pub struct Output {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Annotation {
     pub notes: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_device_names_are_reserved_in_any_case_and_with_any_extension() {
+        for ticket in [
+            "CON",
+            "con",
+            "Aux.backup",
+            "nul.x.y",
+            "COM1",
+            "lpt9",
+            "COM0.log",
+        ] {
+            assert!(is_windows_device_name(ticket), "{ticket}");
+            assert!(validate_ticket(ticket).is_err(), "{ticket}");
+        }
+        for ticket in [
+            "db-1", "con-1", "CONX", "COM", "COM10", "LPTx", ".con", "x.con",
+        ] {
+            assert!(!is_windows_device_name(ticket), "{ticket}");
+            assert!(validate_ticket(ticket).is_ok(), "{ticket}");
+        }
+    }
 }

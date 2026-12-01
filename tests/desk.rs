@@ -60,6 +60,10 @@ async fn invalid_rounds_are_rejected_with_a_precise_tool_error_and_never_reach_t
             "`ticket` contains ' '",
         ),
         (
+            json!({ "ticket": "nul.x", "questions": [q("A?")] }),
+            "`ticket` \"nul.x\" is a reserved device name on Windows",
+        ),
+        (
             json!({ "ticket": "t1", "questions": [] }),
             "`questions` must contain at least one question",
         ),
