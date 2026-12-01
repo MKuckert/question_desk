@@ -45,7 +45,16 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
             HeadingLevel::H2,
             &format!("{}. {}", i + 1, question.question),
         );
-        events.extend(emphasis(&question.header));
+        // Emphasis cannot be empty or start or end with whitespace in Markdown, so the
+        // header's whitespace is collapsed and an empty header is left out.
+        let header = question
+            .header
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !header.is_empty() {
+            events.extend(emphasis(&header));
+        }
         if let Some(body) = &question.body {
             events.push(Event::Start(Tag::BlockQuote(None)));
             events.extend(Parser::new(body).map(Event::into_static));

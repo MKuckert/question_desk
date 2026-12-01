@@ -232,3 +232,18 @@ async fn the_json_export_is_the_stored_file() {
     assert_eq!(exported, stored);
     assert_eq!(store::to_json(&h.desk.export("db-1").unwrap()), stored);
 }
+
+#[test]
+fn headers_that_cannot_be_emphasised_do_not_break_the_export() {
+    // Agents may send any header; an empty one or one with surrounding whitespace has
+    // no Markdown emphasis and used to panic the app.
+    for header in ["", "  ", " Database\t", "Data\nbase\r"] {
+        let mut round = storage_round(Status::Answered);
+        round.questions[0].header = header.to_owned();
+        let text = markdown(&round);
+        assert!(
+            text.contains("## 1\\. Which database?"),
+            "{header:?}: {text}"
+        );
+    }
+}

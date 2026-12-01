@@ -163,12 +163,13 @@ fn paragraph(text: &str) -> Vec<Event<'static>> {
 }
 
 /// `**label** text`, keeping the user's line breaks; the text is escaped by the writer.
-/// Blank lines start further paragraphs, so the text stays inside the section.
+/// Blank lines start further paragraphs, so the text stays inside the section. Lines are
+/// trimmed: Markdown cannot represent whitespace around a line break.
 pub(crate) fn labelled(label: &'static str, text: &str) -> Vec<Event<'static>> {
     let mut paragraphs: Vec<Vec<&str>> = vec![Vec::new()];
-    for line in text.lines() {
+    for line in text.lines().flat_map(|l| l.split('\r')).map(str::trim) {
         match paragraphs.last_mut() {
-            Some(current) if line.trim().is_empty() => {
+            Some(current) if line.is_empty() => {
                 if !current.is_empty() {
                     paragraphs.push(Vec::new());
                 }

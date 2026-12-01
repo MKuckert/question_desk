@@ -185,3 +185,28 @@ fn backslashes_in_one_line_answers_are_escaped_too() {
     );
     insta::assert_snapshot!(format::text(&r), @r#"Your questions have been answered: "Path?"="C:\\temp\\\"x\"". You can now continue with these answers in mind."#);
 }
+
+#[test]
+fn whitespace_around_line_breaks_in_a_note_does_not_break_the_text() {
+    // Trailing whitespace before a line break has no Markdown representation and used to
+    // panic. Windows line ends keep the lines in one paragraph; a lone `\r` breaks a line.
+    let r = round(
+        Outcome::Submitted,
+        vec![q(
+            "Which database?",
+            Some("Postgres"),
+            Some("first line \t\r\nsecond line\rthird line"),
+        )],
+    );
+    insta::assert_snapshot!(format::text(&r), @"
+    Your questions have been answered. You can now continue with these answers in mind.
+
+    ## Which database?
+
+    **Answer:** Postgres
+
+    **Note:** first line
+    second line
+    third line
+    ");
+}
