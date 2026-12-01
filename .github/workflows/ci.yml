@@ -1,12 +1,29 @@
 name: CI
 
+# Pushes and pull requests test on Linux only: macOS and Windows runners can
+# queue for a long time. All platforms are tested nightly (skipped when the
+# commit already passed on all of them), on manual runs, and by the release
+# workflow, which calls this one before building.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      all_platforms:
+        description: "Test on macOS and Windows too"
+        type: boolean
+        default: true
+      ref:
+        description: "Git ref to test; empty tests the triggering commit"
+        type: string
+        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -17,21 +34,60 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
       - run: cargo fmt --check
 
+  # Picks the platforms to test on. The nightly run asks the API whether this
+  # commit already has a successful all-platform run (nightly or manual) and
+  # tests nothing if so.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      os: ${{ steps.plan.outputs.os }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ALL_PLATFORMS: ${{ inputs.all_platforms }}
+        run: |
+          all='["macos-latest","ubuntu-latest","windows-latest"]'
+          if [ "$ALL_PLATFORMS" = "true" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            os="$all"
+          elif [ "$EVENT" = "schedule" ]; then
+            tested=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+              --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length')
+            if [ "$tested" -gt 0 ]; then
+              echo "$GITHUB_SHA already passed on all platforms, nothing to test"
+              os='[]'
+            else
+              os="$all"
+            fi
+          else
+            os='["ubuntu-latest"]'
+          fi
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+
   test:
     name: test (${{ matrix.os }})
+    needs: plan
+    if: needs.plan.outputs.os != '[]'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         # The same platforms the release workflow builds for.
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'

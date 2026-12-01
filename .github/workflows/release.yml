@@ -20,8 +20,20 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
+  # Every platform is tested before anything is built; pushes to main only
+  # test on Linux (see ci.yml).
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      all_platforms: true
+      ref: ${{ inputs.tag || github.ref_name }}
+
   build:
     name: ${{ matrix.target }}
+    needs: test
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
