@@ -15,7 +15,8 @@
       "~/.cargo/",
       "~/Library/Application Support/question-desk",
       "~/.agents/skills/",
-      "~/.config/question-desk"
+      "~/.config/question-desk",
+      "~/repos/ask_user_question_ui"
     ],
     "deny": ["~/.gitconfig"],
     "read_file": [
