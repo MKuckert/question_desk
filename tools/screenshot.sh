@@ -98,7 +98,12 @@ fi
 
 # Give new rounds time to arrive and render.
 sleep 2
-# screencapture warns "sandbox_extension_issue_file failed" inside nono; that is harmless.
-screencapture -x -o -l"$ID" "$OUT" 2>/dev/null
-[[ -s "$OUT" ]] || { echo "screenshot: capture failed" >&2; exit 1; }
+# screencapture warns "sandbox_extension_issue_file failed" inside nono; that is harmless,
+# so its output is shown only when the capture fails.
+if ! screencapture -x -o -l"$ID" "$OUT" 2>"$WORK/capture.log" || [[ ! -s "$OUT" ]]; then
+  grep -v sandbox_extension_issue_file "$WORK/capture.log" >&2 || true
+  echo "screenshot: capture failed; \"could not create image from window\" usually means" \
+    "the app running this script lacks the Screen Recording permission" >&2
+  exit 1
+fi
 echo "$OUT"
