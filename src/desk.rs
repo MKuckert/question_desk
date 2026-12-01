@@ -1148,9 +1148,12 @@ impl State {
     }
 
     /// An id for a new round with `ticket`, used by no round in memory and no file.
+    ///
+    /// Ids are compared ignoring case: on case-insensitive file systems (macOS, Windows)
+    /// `db-1` and `DB-1` share a file, and the writer may not have created it yet.
     fn new_id(&self, ticket: &str) -> String {
         let taken = |id: &str| {
-            self.rounds.iter().any(|r| r.id == id)
+            self.rounds.iter().any(|r| r.id.eq_ignore_ascii_case(id))
                 || self.persist.as_ref().is_some_and(|p| p.store.exists(id))
         };
         if !taken(ticket) {
@@ -1410,6 +1413,21 @@ mod tests {
             name: name.into(),
             title: None,
         }
+    }
+
+    #[test]
+    fn tickets_that_differ_only_in_case_get_distinct_ids() {
+        let desk = Desk::default();
+        for ticket in ["db-1", "DB-1"] {
+            let input = crate::schema::parse_ask(serde_json::json!({
+                "ticket": ticket,
+                "questions": [{ "question": "Which database?", "header": "Database" }]
+            }))
+            .unwrap();
+            drop(desk.ask(input, None).unwrap());
+        }
+        let ids: Vec<String> = desk.lock().rounds.iter().map(|r| r.id.clone()).collect();
+        assert_eq!(ids, ["db-1", "DB-1@2"]);
     }
 
     #[tokio::test]
