@@ -5,10 +5,11 @@
 use std::{
     collections::HashMap,
     sync::mpsc::{self, RecvTimeoutError},
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
-use crate::store::{Store, StoredRound};
+use crate::store::{Store, StoreLock, StoredRound};
 
 /// How often the writer calls its `tick`, e.g. to send rested drafts.
 const TICK: Duration = Duration::from_millis(250);
@@ -32,15 +33,34 @@ enum Job {
 }
 
 impl Writer {
-    /// Starts the writer thread for `store`. It calls `tick` every quarter second; `tick`
-    /// may lock the desk state, so never wait for a [`Writer::flush`] while holding it.
-    pub(crate) fn spawn(store: Store, tick: impl FnMut() + Send + 'static) -> Self {
+    /// Starts the writer thread for `store`. The thread holds `lock` until it ends, so no
+    /// other Question Desk takes the data dir while a write may still happen (see
+    /// [`Writer::close`]). It calls `tick` every quarter second; `tick` may lock the desk
+    /// state, so never wait for a [`Writer::flush`] while holding it.
+    pub(crate) fn spawn(
+        store: Store,
+        lock: StoreLock,
+        tick: impl FnMut() + Send + 'static,
+    ) -> (Self, JoinHandle<()>) {
         let (jobs, inbox) = mpsc::channel();
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("round-writer".into())
-            .spawn(move || run(&store, &inbox, tick))
+            .spawn(move || {
+                run(&store, &inbox, tick);
+                drop(lock);
+            })
             .expect("round writer thread starts");
-        Self { jobs }
+        (Self { jobs }, thread)
+    }
+
+    /// Lets the writer finish the jobs sent so far and waits until its thread has ended
+    /// and released the data dir. Clones still held elsewhere keep it running until they
+    /// are dropped, too.
+    pub(crate) fn close(self, thread: JoinHandle<()>) {
+        drop(self.jobs);
+        if thread.join().is_err() {
+            log::error!("the round writer panicked");
+        }
     }
 
     pub(crate) fn write(&self, round: StoredRound) {

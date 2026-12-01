@@ -16,7 +16,7 @@ use crate::{
     format::{Outcome, QuestionResult, RoundResult},
     schema::{AskInput, Question},
     search,
-    store::{self, DraftAnswer, Store, StoreLock, StoredRound},
+    store::{self, DraftAnswer, Store, StoredRound},
     writer::Writer,
 };
 
@@ -353,8 +353,8 @@ struct Persist {
     store: Store,
     /// Sent every change while the state is locked, so it writes them in order.
     writer: Writer,
-    /// Keeps other Question Desks out of `store` until the quit.
-    _lock: StoreLock,
+    /// The writer's thread; it keeps other Question Desks out of `store` until it ends.
+    thread: std::thread::JoinHandle<()>,
 }
 
 /// Where and whether rounds are stored (see `config.toml`).
@@ -418,7 +418,7 @@ impl Desk {
         // The writer sends rested drafts to itself; it holds the state weakly, so that
         // dropping the desk ends it.
         let weak = Arc::downgrade(&desk.state);
-        let writer = Writer::spawn(store.clone(), move || {
+        let (writer, thread) = Writer::spawn(store.clone(), store_lock, move || {
             if let Some(state) = weak.upgrade() {
                 lock(&state).write_drafts(DRAFT_DELAY);
             }
@@ -429,7 +429,7 @@ impl Desk {
         state.persist = Some(Persist {
             store,
             writer,
-            _lock: store_lock,
+            thread,
         });
         state.select_first_open();
         drop(state);
@@ -557,10 +557,10 @@ impl Desk {
             state.write_drafts(Duration::ZERO);
             state.persist.take()
         };
-        if let Some(persist) = persist {
-            persist.writer.flush();
-            // Releases the data dir only now, after the last write.
-            drop(persist);
+        if let Some(Persist { writer, thread, .. }) = persist {
+            writer.flush();
+            // The data dir is released only once the writer has ended: no write after it.
+            writer.close(thread);
         }
     }
 
