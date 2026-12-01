@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use question_desk::{desk::HistoryEntry, format::Outcome};
+use question_desk::{desk::HistoryEntry, format::Outcome, store};
 use serde_json::json;
 
 /// Opens `round` with a call that is dropped at once, so its result will be Awaiting
@@ -134,6 +134,13 @@ async fn a_pickup_of_a_reopened_round_waits_for_the_new_answers() {
         result.structured_content.unwrap()["answers"],
         json!({ "Which database?": "SQLite" })
     );
+    h.desk.flush();
     let file = std::fs::read_to_string(dir.path().join("rounds/db-1.json")).unwrap();
-    assert!(file.contains("\"SQLite\""), "{file}");
+    let stored = store::from_json(&file).unwrap();
+    assert_eq!(stored.status, store::Status::Answered);
+    assert_eq!(
+        stored.answers[0].selected,
+        ["SQLite"],
+        "the re-submit is stored"
+    );
 }
