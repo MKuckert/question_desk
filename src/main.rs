@@ -3,6 +3,15 @@
 use question_desk::{config, desk::Desk, housekeeping, server::ServerControl, ui};
 
 fn main() -> eframe::Result {
+    // Answers without a display, so packagers (Homebrew's `test`) can run it.
+    if std::env::args()
+        .nth(1)
+        .is_some_and(|arg| arg == "--version" || arg == "-V")
+    {
+        println!("question-desk {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,rmcp=warn"))
         .init();
 
