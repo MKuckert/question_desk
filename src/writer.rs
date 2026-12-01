@@ -11,7 +11,7 @@ use std::{
 
 use crate::store::{Store, StoreLock, StoredRound};
 
-/// How often the writer calls its `tick`, e.g. to send rested drafts.
+/// How often the writer calls its `tick`, e.g. to send due drafts.
 const TICK: Duration = Duration::from_millis(250);
 
 /// How long a failed write rests before it is tried again.

@@ -20,7 +20,8 @@ use crate::{
     writer::Writer,
 };
 
-/// How long draft edits rest before they are written.
+/// How long after the first unsaved draft edit the draft is written: at most about once
+/// per this delay while the user keeps editing (ADR 0007).
 const DRAFT_DELAY: Duration = Duration::from_secs(1);
 
 /// How long a decided Re-delivery Request still answers the Agents it listed, e.g. one
@@ -415,7 +416,7 @@ impl Desk {
             }
         };
         let loaded = store.load();
-        // The writer sends rested drafts to itself; it holds the state weakly, so that
+        // The writer sends due drafts to itself; it holds the state weakly, so that
         // dropping the desk ends it.
         let weak = Arc::downgrade(&desk.state);
         let (writer, thread) = Writer::spawn(store.clone(), store_lock, move || {
@@ -1041,7 +1042,8 @@ impl Desk {
         }
     }
 
-    /// Runs a draft edit on the selected open round; the store gets it debounced.
+    /// Runs a draft edit on the selected open round; the store gets it within about
+    /// [`DRAFT_DELAY`].
     fn with_selected(&self, f: impl FnOnce(&mut Round)) {
         let mut state = self.lock();
         if let Some(round) = state.selected_round_mut() {
@@ -1174,7 +1176,7 @@ impl State {
         }
     }
 
-    /// Writes the drafts that have rested for at least `delay`.
+    /// Writes the drafts whose first unsaved edit is at least `delay` old.
     fn write_drafts(&mut self, delay: Duration) {
         let due: Vec<usize> = (0..self.rounds.len())
             .filter(|&i| {

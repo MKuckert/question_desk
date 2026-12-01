@@ -15,7 +15,7 @@ The server cannot know whether an Agent *saw* a result: Claude Code backgrounds 
 **Storage.** Every Question Round, open or finished, is one JSON file `<data_dir>/rounds/<ticket>.json`. It holds the Questions, the Agent Session label, timestamps, the Answers and Notes (including drafts of open rounds), the status and the Delivery state.
 - The default `data_dir` is the XDG data dir (`$XDG_DATA_HOME` or `~/.local/share/question-desk`; Windows `ProjectDirs::data_dir()`). It matches `config.toml`'s XDG-style location.
 - Writes are atomic (temp file + rename). Files are `0600`, the directory `0700`.
-- Files are written on round open, on Submit/Cancel and on Delivery. Drafts are written debounced (~1 s) and on quit.
+- Files are written on round open, on Submit/Cancel and on Delivery. Drafts are written about a second after the first unsaved edit, so at most about once a second while the user keeps editing, and on quit. Unlike a debounce that waits for a pause, this also stores a long stretch of typing if the app crashes during it, and one small write a second costs nothing.
 - All files are loaded at startup, and the load time is logged.
 - One store per OS user, used by one app instance at a time: the app holds an OS file lock on `<data_dir>/question-desk.lock` (released on quit or crash). A failed port bind does not stop a second instance, so a second instance finds the lock taken, keeps its rounds in memory only and tells the user; it takes the store once the first one quits.
 

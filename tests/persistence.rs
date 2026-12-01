@@ -54,7 +54,7 @@ async fn open_rounds_and_their_drafts_survive_a_restart() {
 }
 
 #[tokio::test]
-async fn drafts_are_written_about_a_second_after_the_last_edit() {
+async fn drafts_are_written_about_a_second_after_the_first_unsaved_edit() {
     let dir = tempfile::tempdir().unwrap();
     let h = start_in(dir.path()).await;
     let agent = h.agent().await;
