@@ -20,14 +20,17 @@ pub fn matches<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String
 /// Byte ranges of `text` where any of `terms` occurs, sorted and merged.
 pub fn highlights(text: &str, terms: &[String]) -> Vec<Range<usize>> {
     // Lowercasing can change byte lengths, so map each lowercase byte to its source char.
-    let mut lower = String::with_capacity(text.len());
     let mut origin: Vec<Range<usize>> = Vec::with_capacity(text.len());
     for (start, c) in text.char_indices() {
-        let source = start..start + c.len_utf8();
-        for l in c.to_lowercase() {
-            lower.push(l);
-            origin.extend(std::iter::repeat_n(source.clone(), l.len_utf8()));
-        }
+        let lower_len = c.to_lowercase().map(char::len_utf8).sum();
+        origin.extend(std::iter::repeat_n(start..start + c.len_utf8(), lower_len));
+    }
+    // Search the whole-string lowercase, as `terms` and `matches` do. Its context rules
+    // (e.g. a final sigma) pick other chars of the same length than lowercasing char by
+    // char, so `origin` maps it as well; should that ever not hold, nothing is highlighted.
+    let lower = text.to_lowercase();
+    if lower.len() != origin.len() {
+        return Vec::new();
     }
     let mut ranges: Vec<Range<usize>> = terms
         .iter()

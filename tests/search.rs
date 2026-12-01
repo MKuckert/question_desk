@@ -102,6 +102,12 @@ async fn the_opened_round_marks_the_hits() {
         question_desk::search::highlights("Viel ÄRGER", &terms),
         vec![5..9]
     );
+    // A final sigma lowercases to `ς` in context, as the filter matches it.
+    let terms = question_desk::search::terms("ΟΣ");
+    assert_eq!(
+        question_desk::search::highlights("ΛΟΓΟΣ ΟΣ", &terms),
+        vec![6..10, 11..15]
+    );
 }
 
 #[tokio::test]
