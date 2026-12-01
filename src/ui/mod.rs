@@ -110,6 +110,7 @@ pub fn run(
                 restore_window_level: false,
                 sidebar_open: true,
                 history_open: false,
+                history_header_height: 36.0,
                 filter: String::new(),
                 export: None,
                 notice: None,
@@ -171,6 +172,9 @@ struct App {
     sidebar_open: bool,
     /// The History section is expanded; collapsed, only its header shows at the bottom.
     history_open: bool,
+    /// The History header's height last frame, separator included: reserved below the
+    /// open rounds so the header never runs into the window edge.
+    history_header_height: f32,
     /// The sidebar's filter query, as typed.
     filter: String,
     /// The id of the round to export after this frame.
@@ -520,7 +524,7 @@ impl App {
         });
         ui.add_space(SPACE_XS);
         // Collapsed, the History header sits at the bottom; expanded, it takes the lower half.
-        let history_header = 36.0;
+        let history_header = self.history_header_height + SPACE_S;
         let open_height = if self.history_open {
             ui.available_height() * 0.5
         } else {
@@ -533,7 +537,14 @@ impl App {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = SPACE_XS;
                 if sessions.is_empty() && redeliveries.is_empty() {
-                    ui.label(RichText::new("Nothing waiting").color(p.muted));
+                    // A nav entry, so a History round can be left for the empty state again.
+                    let button = egui::Button::new(RichText::new("Nothing waiting").color(p.muted))
+                        .selected(current.is_none())
+                        .with_class(theme::NAV)
+                        .min_size(egui::vec2(ui.available_width(), 0.0));
+                    if ui.add(button).clicked() {
+                        self.desk.deselect();
+                    }
                 }
                 for request in redeliveries {
                     self.redelivery_banner(ui, request);
@@ -614,6 +625,7 @@ impl App {
         current: Option<&RoundView>,
     ) {
         let p = theme::of(ui);
+        let top = ui.cursor().top();
         ui.separator();
         let arrow = if self.history_open { "▾" } else { "▸" };
         let header = egui::Button::new(
@@ -633,7 +645,9 @@ impl App {
             },
             cmd_symbol()
         );
-        if ui.add(header).on_hover_text(tip).clicked() {
+        let response = ui.add(header).on_hover_text(tip);
+        self.history_header_height = response.rect.bottom() - top;
+        if response.clicked() {
             self.toggle_history();
         }
         if !self.history_open {
@@ -642,6 +656,7 @@ impl App {
         ScrollArea::vertical()
             .id_salt("history")
             .auto_shrink([false, false])
+            .max_height((ui.available_height() - SPACE_S).max(0.0))
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = SPACE_XS;
                 if history.is_empty() {

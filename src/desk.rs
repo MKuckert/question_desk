@@ -914,6 +914,11 @@ impl Desk {
         }
     }
 
+    /// Clears the selection, back to the empty state.
+    pub fn deselect(&self) {
+        self.lock().selected = None;
+    }
+
     /// Toggles Option `index` of the current Question: like a checkbox for `multiSelect`,
     /// like a radio button (that can be cleared again) otherwise.
     pub fn toggle_option(&self, index: usize) {
