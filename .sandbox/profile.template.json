@@ -4,13 +4,14 @@
   "groups": { "include": ["rust_runtime"] },
   "meta": {
     "name": "ask_user_question_ui",
-    "version": "12"
+    "version": "13"
   },
   "workdir": {
     "access": "readwrite"
   },
   "filesystem": {
     "allow": [
+      "~/.claude-swap-backup",
       "~/.cargo/",
       "~/Library/Application Support/question-desk",
       "~/.agents/skills/",
