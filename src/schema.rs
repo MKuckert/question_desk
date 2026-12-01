@@ -29,7 +29,7 @@ pub struct AskInput {
     pub source: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Question {
     /// The question text. Unique within the round; it keys the answer.
@@ -37,7 +37,7 @@ pub struct Question {
     /// Very short label shown as a chip, e.g. "Database".
     pub header: String,
     /// Optional Markdown with context, trade-offs and consequences.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     /// The choices. May be empty for open questions that only need free text.
     #[serde(default)]
@@ -46,11 +46,11 @@ pub struct Question {
     #[serde(default, rename = "multiSelect")]
     pub multi_select: bool,
     /// Your suggested answer: an Option label, or free text for a nuanced recommendation.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recommended: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestionOption {
     /// The choice as returned in the answer. Unique within the question.
@@ -58,7 +58,7 @@ pub struct QuestionOption {
     /// What this choice means and implies.
     pub description: String,
     /// Optional artifact to compare (code snippet, mockup), shown in monospace.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
 }
 
@@ -99,49 +99,55 @@ impl AskInput {
     /// Checks everything serde cannot; the message tells the Agent what to fix.
     pub fn validate(&self) -> Result<(), String> {
         validate_ticket(&self.ticket)?;
-        if self.questions.is_empty() {
-            return Err("`questions` must contain at least one question".into());
-        }
-        let mut texts = HashSet::new();
-        for (i, q) in self.questions.iter().enumerate() {
-            let at = format!("questions[{i}]");
-            if q.question.trim().is_empty() {
-                return Err(format!("`{at}.question` must not be empty"));
-            }
-            if !texts.insert(q.question.as_str()) {
-                return Err(format!(
-                    "`{at}.question` duplicates an earlier question ({:?}); question texts must be unique within a round because they key the answers",
-                    q.question
-                ));
-            }
-            if q.multi_select && q.options.is_empty() {
-                return Err(format!(
-                    "`{at}.multiSelect` is true but the question has no options; add options or drop `multiSelect`"
-                ));
-            }
-            if q.recommended
-                .as_deref()
-                .is_some_and(|r| r.trim().is_empty())
-            {
-                return Err(format!(
-                    "`{at}.recommended` must not be empty; omit it instead"
-                ));
-            }
-            let mut labels = HashSet::new();
-            for (j, o) in q.options.iter().enumerate() {
-                if o.label.trim().is_empty() {
-                    return Err(format!("`{at}.options[{j}].label` must not be empty"));
-                }
-                if !labels.insert(o.label.as_str()) {
-                    return Err(format!(
-                        "`{at}.options[{j}].label` duplicates an earlier option ({:?}); option labels must be unique within a question",
-                        o.label
-                    ));
-                }
-            }
-        }
-        Ok(())
+        validate_questions(&self.questions)
     }
+}
+
+/// Checks a round's Questions: at least one, with unique non-empty texts and unique
+/// non-empty Option labels. Stored rounds must pass this too: the desk relies on it.
+pub fn validate_questions(questions: &[Question]) -> Result<(), String> {
+    if questions.is_empty() {
+        return Err("`questions` must contain at least one question".into());
+    }
+    let mut texts = HashSet::new();
+    for (i, q) in questions.iter().enumerate() {
+        let at = format!("questions[{i}]");
+        if q.question.trim().is_empty() {
+            return Err(format!("`{at}.question` must not be empty"));
+        }
+        if !texts.insert(q.question.as_str()) {
+            return Err(format!(
+                "`{at}.question` duplicates an earlier question ({:?}); question texts must be unique within a round because they key the answers",
+                q.question
+            ));
+        }
+        if q.multi_select && q.options.is_empty() {
+            return Err(format!(
+                "`{at}.multiSelect` is true but the question has no options; add options or drop `multiSelect`"
+            ));
+        }
+        if q.recommended
+            .as_deref()
+            .is_some_and(|r| r.trim().is_empty())
+        {
+            return Err(format!(
+                "`{at}.recommended` must not be empty; omit it instead"
+            ));
+        }
+        let mut labels = HashSet::new();
+        for (j, o) in q.options.iter().enumerate() {
+            if o.label.trim().is_empty() {
+                return Err(format!("`{at}.options[{j}].label` must not be empty"));
+            }
+            if !labels.insert(o.label.as_str()) {
+                return Err(format!(
+                    "`{at}.options[{j}].label` duplicates an earlier option ({:?}); option labels must be unique within a question",
+                    o.label
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn validate_ticket(ticket: &str) -> Result<(), String> {
@@ -161,7 +167,28 @@ pub fn validate_ticket(ticket: &str) -> Result<(), String> {
             "`ticket` contains {c:?}; only A-Z, a-z, 0-9, `.`, `_` and `-` are allowed"
         ));
     }
+    if is_windows_device_name(ticket) {
+        return Err(format!(
+            "`ticket` {ticket:?} is a reserved device name on Windows; choose another id, e.g. with a random suffix"
+        ));
+    }
     Ok(())
+}
+
+/// Whether Windows reserves `ticket` as a device name (`CON`, `NUL`, `COM1`, …), any
+/// case and with any extension: it cannot be a file name there, and the Ticket names
+/// the round's file.
+fn is_windows_device_name(ticket: &str) -> bool {
+    let stem = ticket
+        .split('.')
+        .next()
+        .unwrap_or(ticket)
+        .to_ascii_uppercase();
+    match stem.as_bytes() {
+        [a, b, c] => matches!(&[*a, *b, *c], b"CON" | b"PRN" | b"AUX" | b"NUL"),
+        [a, b, c, digit] => matches!(&[*a, *b, *c], b"COM" | b"LPT") && digit.is_ascii_digit(),
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -199,4 +226,31 @@ pub struct Output {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Annotation {
     pub notes: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_device_names_are_reserved_in_any_case_and_with_any_extension() {
+        for ticket in [
+            "CON",
+            "con",
+            "Aux.backup",
+            "nul.x.y",
+            "COM1",
+            "lpt9",
+            "COM0.log",
+        ] {
+            assert!(is_windows_device_name(ticket), "{ticket}");
+            assert!(validate_ticket(ticket).is_err(), "{ticket}");
+        }
+        for ticket in [
+            "db-1", "con-1", "CONX", "COM", "COM10", "LPTx", ".con", "x.con",
+        ] {
+            assert!(!is_windows_device_name(ticket), "{ticket}");
+            assert!(validate_ticket(ticket).is_ok(), "{ticket}");
+        }
+    }
 }
