@@ -268,21 +268,34 @@ impl Store {
     }
 
     /// Writes `round` atomically (temp file + rename), readable by the owner only.
+    /// A failed save leaves no temp file behind: it holds the round's answers, too.
     pub fn save(&self, round: &StoredRound) -> io::Result<()> {
-        let dir = self.rounds_dir();
-        create_private_dir(&dir)?;
-        let path = self.path_of(&round.id);
-        let temp = dir.join(format!(".{}.json.tmp", round.id));
-        write_private(&temp, to_json(round).as_bytes())?;
-        std::fs::rename(&temp, &path)
+        create_private_dir(&self.rounds_dir())?;
+        let temp = self.temp_path_of(&round.id);
+        let saved = write_private(&temp, to_json(round).as_bytes())
+            .and_then(|()| std::fs::rename(&temp, self.path_of(&round.id)));
+        if saved.is_err() {
+            let _ = remove_if_exists(&temp);
+        }
+        saved
     }
 
-    /// Removes the file of `id`; a missing file is fine.
+    /// Removes the file of `id`, and a temp file a failed save may have left; missing
+    /// files are fine.
     pub fn remove(&self, id: &str) -> io::Result<()> {
-        match std::fs::remove_file(self.path_of(id)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        }
+        let temp = remove_if_exists(&self.temp_path_of(id));
+        remove_if_exists(&self.path_of(id)).and(temp)
+    }
+
+    fn temp_path_of(&self, id: &str) -> PathBuf {
+        self.rounds_dir().join(format!(".{id}.json.tmp"))
+    }
+}
+
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
     }
 }
 
