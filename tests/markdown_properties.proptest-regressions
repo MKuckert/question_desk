@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5aa7ad8542d0e523b9cad7436755536e9e6b3f2ece1c87b7eed7ed7074fa7432 # shrinks to mut result = RoundResult { ticket: "round-1", outcome: Submitted, questions: [QuestionResult { question: "", answer: None, note: None }, QuestionResult { question: "", answer: None, note: Some("- ") }] }
+cc d1090bbc24fa19f314c241c4d204ef880f6f2bfad815216a28e016b48709b32a # shrinks to round = StoredRound { id: "round-1", ticket: "round-1", session: "", title: None, questions: [Question { question: "", header: "", body: None, options: [], multi_select: true, recommended: None }], answers: [DraftAnswer { selected: [], note: "" }], step: None, status: Open, opened_at: 2026-11-23T10:00:00Z, finished_at: None, delivered_at: None }
+cc 3dabcdba39f53e8719fa3a0d5562af042f187995047bd25e99926c09147890a4 # shrinks to result = RoundResult { ticket: "round-1", outcome: Submitted, questions: [QuestionResult { question: "", answer: None, note: Some("\n* ") }] }
