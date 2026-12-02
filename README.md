@@ -19,10 +19,21 @@ The built-in `AskUserQuestion` is a cramped terminal widget: four Questions, fou
 - **Drop-in.** Same fields Agents already know, same result format they already parse. Disable the built-in tool and your Agents switch over without a prompt change.
 - **Small and local.** One native Rust binary (egui, color emoji included), an MCP server on localhost, optional bearer token, and no web page can reach the port.
 
+## Install
+
+With Homebrew (macOS on Apple silicon or Intel, Linux x86_64):
+
+```sh
+brew trust --formula mkuckert/tap/question-desk
+brew install mkuckert/tap/question-desk
+```
+
+Or build it from source with `cargo install --path .`.
+
 ## Run
 
 ```sh
-cargo run --release
+question-desk            # or, from a checkout: cargo run --release
 ```
 
 The window shows the MCP URL while no questions are open (default `http://127.0.0.1:7457/mcp`). The app needs a GPU, so start it from a normal terminal, not from inside the nono sandbox.
