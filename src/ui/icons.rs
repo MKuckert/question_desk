@@ -1,4 +1,5 @@
-//! OpenBridge icons (`assets/icons/`, see the licenses there), drawn white so egui can tint them.
+//! OpenBridge icons and two Material Symbols (`assets/icons/`, see README.md there), drawn white
+//! so egui can tint them.
 
 use eframe::egui::{self, Color32, ImageSource, include_image};
 
@@ -21,9 +22,9 @@ pub const CHECK: ImageSource<'static> =
 pub const INBOX: ImageSource<'static> =
     include_image!("../../assets/icons/notification.svg");
 pub const LOGO: ImageSource<'static> =
-    include_image!("../../assets/icons/ai-message.svg");
+    include_image!("../../assets/icons/chat.svg");
 pub const SPARKLES: ImageSource<'static> =
-    include_image!("../../assets/icons/ai-star.svg");
+    include_image!("../../assets/icons/auto_awesome.svg");
 pub const EYE: ImageSource<'static> =
     include_image!("../../assets/icons/visibility-on-google.svg");
 pub const DONE: ImageSource<'static> =
