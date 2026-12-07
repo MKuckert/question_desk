@@ -15,9 +15,9 @@ use eframe::egui::{
 // ---- Tokens -------------------------------------------------------------------------------
 
 /// Corner radius of widgets, cards and chips' container frames.
-pub const RADIUS: u8 = 8;
+pub const RADIUS: u8 = 4;
 /// Corner radius of windows and dialogs.
-pub const RADIUS_LG: u8 = 12;
+pub const RADIUS_LG: u8 = 8;
 /// Spacing scale.
 pub const SPACE_XS: f32 = 4.0;
 pub const SPACE_S: f32 = 8.0;
@@ -61,45 +61,46 @@ pub struct Palette {
     pub on_danger: Color32,
 }
 
-/// Warm amber on warm charcoal.
+/// OpenBridge "dusk": neutral greys with the light dusk blue as accent.
 pub const DARK: Palette = Palette {
-    bg: Color32::from_rgb(0x14, 0x13, 0x11),
-    panel: Color32::from_rgb(0x1B, 0x1A, 0x17),
-    surface: Color32::from_rgb(0x22, 0x20, 0x1C),
-    sunken: Color32::from_rgb(0x0F, 0x0E, 0x0C),
-    hover: Color32::from_rgb(0x2B, 0x29, 0x24),
-    press: Color32::from_rgb(0x34, 0x31, 0x2B),
-    border: Color32::from_rgb(0x34, 0x31, 0x2B),
-    border_strong: Color32::from_rgb(0x4A, 0x46, 0x3E),
-    text: Color32::from_rgb(0xE7, 0xE3, 0xDA),
-    text_strong: Color32::from_rgb(0xFA, 0xF7, 0xF0),
-    muted: Color32::from_rgb(0x9B, 0x95, 0x8A),
-    accent: Color32::from_rgb(0xE9, 0xA2, 0x3B),
-    on_accent: Color32::from_rgb(0x1A, 0x12, 0x06),
-    success: Color32::from_rgb(0x6B, 0xCB, 0x8B),
-    warn: Color32::from_rgb(0xF0, 0x79, 0x5B),
-    danger: Color32::from_rgb(0xD9, 0x4A, 0x4A),
+    bg: Color32::from_rgb(0x14, 0x14, 0x14),
+    panel: Color32::from_rgb(0x1A, 0x1A, 0x1A),
+    surface: Color32::from_rgb(0x24, 0x24, 0x24),
+    sunken: Color32::from_rgb(0x0A, 0x0A, 0x0A),
+    hover: Color32::from_rgb(0x30, 0x30, 0x30),
+    press: Color32::from_rgb(0x3E, 0x3E, 0x3E),
+    border: Color32::from_rgb(0x30, 0x30, 0x30),
+    border_strong: Color32::from_rgb(0x4B, 0x4B, 0x4B),
+    text: Color32::from_rgb(0xEC, 0xEC, 0xEC),
+    text_strong: Color32::WHITE,
+    muted: Color32::from_rgb(0xAE, 0xAE, 0xAE),
+    accent: Color32::from_rgb(0x94, 0xC2, 0xFD),
+    on_accent: Color32::from_rgb(0x19, 0x25, 0x34),
+    success: Color32::from_rgb(0x84, 0xBD, 0x7A),
+    warn: Color32::from_rgb(0xFA, 0x7D, 0x00),
+    danger: Color32::from_rgb(0xFE, 0x48, 0x41),
     on_danger: Color32::WHITE,
 };
 
-/// Deep teal on warm paper.
+/// OpenBridge "day": near-white surfaces with the deep navy as accent.
 pub const LIGHT: Palette = Palette {
-    bg: Color32::from_rgb(0xFA, 0xF9, 0xF6),
-    panel: Color32::from_rgb(0xF3, 0xF2, 0xEE),
+    bg: Color32::from_rgb(0xF0, 0xF0, 0xF0),
+    panel: Color32::from_rgb(0xF7, 0xF7, 0xF7),
     surface: Color32::WHITE,
-    sunken: Color32::from_rgb(0xF0, 0xEF, 0xEA),
-    hover: Color32::from_rgb(0xF1, 0xF0, 0xEB),
-    press: Color32::from_rgb(0xE7, 0xE5, 0xDE),
-    border: Color32::from_rgb(0xE2, 0xE0, 0xD9),
-    border_strong: Color32::from_rgb(0xCB, 0xC8, 0xBF),
-    text: Color32::from_rgb(0x2A, 0x29, 0x25),
-    text_strong: Color32::from_rgb(0x12, 0x11, 0x0F),
-    muted: Color32::from_rgb(0x6F, 0x6B, 0x62),
-    accent: Color32::from_rgb(0x0F, 0x76, 0x6E),
-    on_accent: Color32::WHITE,
-    success: Color32::from_rgb(0x15, 0x80, 0x3D),
-    warn: Color32::from_rgb(0xB4, 0x53, 0x09),
-    danger: Color32::from_rgb(0xC2, 0x32, 0x2F),
+    sunken: Color32::from_rgb(0xEE, 0xEE, 0xEE),
+    hover: Color32::from_rgb(0xEE, 0xEE, 0xEE),
+    press: Color32::from_rgb(0xDD, 0xDD, 0xDD),
+    border: Color32::from_rgb(0xDD, 0xDD, 0xDD),
+    border_strong: Color32::from_rgb(0xBB, 0xBB, 0xBB),
+    text: Color32::from_rgb(0x1F, 0x1F, 0x1F),
+    text_strong: Color32::BLACK,
+    muted: Color32::from_rgb(0x52, 0x52, 0x52),
+    accent: Color32::from_rgb(0x18, 0x3A, 0x61),
+    on_accent: Color32::from_rgb(0xE6, 0xF0, 0xFD),
+    success: Color32::from_rgb(0x18, 0x81, 0x00),
+    // OpenBridge's warning orange (#F58402) is too light for text on white; this is darker.
+    warn: Color32::from_rgb(0xB8, 0x5A, 0x00),
+    danger: Color32::from_rgb(0xE0, 0x00, 0x12),
     on_danger: Color32::WHITE,
 };
 
@@ -242,7 +243,7 @@ fn install_fonts(ctx: &egui::Context) {
     // provider (color emoji) stay behind it as fallbacks.
     ctx.add_font(FontInsert::new(
         "inter",
-        FontData::from_static(include_bytes!("../../assets/fonts/Inter-Regular.ttf")),
+        FontData::from_static(include_bytes!("../../assets/fonts/NotoSans-Regular.ttf")),
         vec![InsertFontFamily {
             family: FontFamily::Proportional,
             priority: FontPriority::Highest,
@@ -250,7 +251,7 @@ fn install_fonts(ctx: &egui::Context) {
     ));
     ctx.add_font(FontInsert::new(
         SEMIBOLD,
-        FontData::from_static(include_bytes!("../../assets/fonts/Inter-SemiBold.ttf")),
+        FontData::from_static(include_bytes!("../../assets/fonts/NotoSans-SemiBold.ttf")),
         vec![InsertFontFamily {
             family: FontFamily::Name(SEMIBOLD.into()),
             priority: FontPriority::Highest,
