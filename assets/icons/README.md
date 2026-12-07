@@ -6,7 +6,8 @@ All icons are drawn white (`#FFFFFF`) so egui can tint them.
 
 From [openbridge-webcomponents](https://github.com/Ocean-Industries-Concept-Lab/openbridge-webcomponents)
 at commit `e77c5c06c62450de7c701f08833093cf3804876d` (2026-06-08), extracted from
-`packages/openbridge-webcomponents/src/icons/icon-<name>.ts`.
+`packages/openbridge-webcomponents/src/icons/icon-<name>.ts`. Copyright 2024 OICL (Ocean
+Industries Concept Lab); copyright OpenBridge Components AS.
 
 OpenBridge code is AGPL-3.0-only for its first 180 days and then also Apache-2.0
 (`LICENSE-openbridge.txt`). That commit passed its Change Date on 2026-12-05, so these icons are

@@ -78,7 +78,8 @@ pub const DARK: Palette = Palette {
     on_accent: Color32::from_rgb(0x19, 0x25, 0x34),
     success: Color32::from_rgb(0x84, 0xBD, 0x7A),
     warn: Color32::from_rgb(0xFA, 0x7D, 0x00),
-    danger: Color32::from_rgb(0xFE, 0x48, 0x41),
+    // Darker than OpenBridge's alarm red so white labels keep 4.5:1 at rest, hovered and pressed.
+    danger: Color32::from_rgb(0x98, 0x2B, 0x27),
     on_danger: Color32::WHITE,
 };
 
@@ -98,9 +99,11 @@ pub const LIGHT: Palette = Palette {
     accent: Color32::from_rgb(0x18, 0x3A, 0x61),
     on_accent: Color32::from_rgb(0xE6, 0xF0, 0xFD),
     success: Color32::from_rgb(0x18, 0x81, 0x00),
-    // OpenBridge's warning orange (#F58402) is too light for text on white; this is darker.
-    warn: Color32::from_rgb(0xB8, 0x5A, 0x00),
-    danger: Color32::from_rgb(0xE0, 0x00, 0x12),
+    // OpenBridge's warning orange (#F58402) is too light for text; this keeps 4.5:1 on `bg` and
+    // under `on_accent` chip labels.
+    warn: Color32::from_rgb(0xAE, 0x50, 0x00),
+    // Darker than OpenBridge's alarm red so white labels keep 4.5:1 at rest, hovered and pressed.
+    danger: Color32::from_rgb(0xAA, 0x00, 0x0E),
     on_danger: Color32::WHITE,
 };
 
