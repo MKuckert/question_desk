@@ -131,13 +131,13 @@ pub fn tint(color: Color32, amount: f32) -> Color32 {
     color.gamma_multiply(amount)
 }
 
-/// The Inter SemiBold family, for titles and labels that need weight. egui's `strong()` only
+/// The Noto Sans SemiBold family, for titles and labels that need weight. egui's `strong()` only
 /// changes the color.
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SEMIBOLD.into()))
 }
 
-const SEMIBOLD: &str = "inter-semibold";
+const SEMIBOLD: &str = "noto-sans-semibold";
 
 // ---- Button classes -----------------------------------------------------------------------
 
@@ -239,10 +239,10 @@ pub fn install(ctx: &egui::Context) {
 }
 
 fn install_fonts(ctx: &egui::Context) {
-    // Inter goes first in the proportional family; egui's defaults and the system font
+    // Noto Sans goes first in the proportional family; egui's defaults and the system font
     // provider (color emoji) stay behind it as fallbacks.
     ctx.add_font(FontInsert::new(
-        "inter",
+        "noto-sans",
         FontData::from_static(include_bytes!("../../assets/fonts/NotoSans-Regular.ttf")),
         vec![InsertFontFamily {
             family: FontFamily::Proportional,
