@@ -164,3 +164,11 @@ cargo clippy --all-targets
 ```
 
 `spikes/` holds the throwaway spikes behind ADR 0003 and 0005; they are separate crates.
+
+## Licenses
+
+The Question Desk is MIT-licensed (`LICENSE`). It bundles third-party assets under their own licenses:
+
+- [Noto Sans](https://notofonts.github.io/) — SIL Open Font License 1.1 (`assets/fonts/OFL-NotoSans.txt`).
+- [OpenBridge](https://www.openbridge.no/) icons — Apache License 2.0, from openbridge-webcomponents commit `e77c5c0` (`assets/icons/LICENSE-openbridge-APACHE.txt`; provenance in `assets/icons/README.md`).
+- [Material Symbols](https://fonts.google.com/icons) `chat` and `auto_awesome` — Apache License 2.0 (`assets/icons/LICENSE-material-symbols.txt`).

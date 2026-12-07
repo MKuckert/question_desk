@@ -459,7 +459,7 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::global_theme_preference_buttons(ui);
+                theme_buttons(ui);
                 if ui
                     .add(
                         egui::Button::image(button_icon(icons::SETTINGS))
@@ -2075,4 +2075,35 @@ fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text
     }
     job.append(&text[at..], 0.0, plain);
     job
+}
+
+/// The theme switcher: System, Dark, Light (laid out right to left).
+fn theme_buttons(ui: &mut egui::Ui) {
+    let current = ui.ctx().options(|o| o.theme_preference);
+    for (preference, image, hint) in [
+        (egui::ThemePreference::Light, icons::THEME_LIGHT, "Light"),
+        (egui::ThemePreference::Dark, icons::THEME_DARK, "Dark"),
+        (
+            egui::ThemePreference::System,
+            icons::THEME_SYSTEM,
+            "Follow the system",
+        ),
+    ] {
+        let selected = current == preference;
+        let response = ui
+            .add(
+                egui::Button::image(button_icon(image))
+                    .image_tint_follows_text_color(true)
+                    .selected(selected)
+                    .with_class(theme::NAV),
+            )
+            .on_hover_text(hint);
+        // The button has no text, so name it for screen readers; the tooltip doesn't.
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, hint)
+        });
+        if response.clicked() {
+            ui.ctx().set_theme(preference);
+        }
+    }
 }
