@@ -1548,14 +1548,19 @@ impl App {
                         decision = Some(false);
                     }
                 });
+                ui.add_space(SPACE_S);
                 if let Some(path) = config::path() {
-                    ui.add_space(SPACE_S);
                     ui.label(
                         RichText::new(format!("Saved in {}", home_relative(&path)))
                             .size(theme::TEXT_SMALL)
                             .color(p.muted),
                     );
                 }
+                ui.label(
+                    RichText::new(format!("Question Desk {}", env!("CARGO_PKG_VERSION")))
+                        .size(theme::TEXT_SMALL)
+                        .color(p.muted),
+                );
                 if !confirming && ui.input(|i| i.key_pressed(Key::Enter)) {
                     decision = Some(true);
                 }
