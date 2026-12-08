@@ -9,63 +9,63 @@ use std::collections::{BTreeMap, HashSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::descriptions::{ask, output, wait};
+
 /// Longest Ticket we accept. Tickets are short ids, not text.
 pub const MAX_TICKET_LEN: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AskInput {
-    /// Your own id for this Question Round: short, unique, only `A-Z a-z 0-9 . _ -`,
-    /// e.g. `db-choice-7f3`. Reuse it to pick up the answers if this call is dropped.
+    #[schemars(description = ask::TICKET)]
     pub ticket: String,
-    /// The Questions of this round, in the order the user should see them.
+    #[schemars(description = ask::QUESTIONS)]
     pub questions: Vec<Question>,
-    /// Short title of the round, shown to the user.
     #[serde(default)]
+    #[schemars(description = ask::TITLE)]
     pub title: Option<String>,
-    /// Where you are asking from (project name or working directory), so the user can
-    /// tell your rounds apart from other Agents'.
     #[serde(default)]
+    #[schemars(description = ask::SOURCE)]
     pub source: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Question {
-    /// The question text. Unique within the round; it keys the answer.
+    #[schemars(description = ask::question::QUESTION)]
     pub question: String,
-    /// Very short label shown as a chip, e.g. "Database".
+    #[schemars(description = ask::question::HEADER)]
     pub header: String,
-    /// Optional Markdown with context, trade-offs and consequences.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = ask::question::BODY)]
     pub body: Option<String>,
-    /// The choices. May be empty for open questions that only need free text.
     #[serde(default)]
+    #[schemars(description = ask::question::OPTIONS)]
     pub options: Vec<QuestionOption>,
-    /// Allow selecting several Options.
     #[serde(default, rename = "multiSelect")]
+    #[schemars(description = ask::question::MULTI_SELECT)]
     pub multi_select: bool,
-    /// Your suggested answer: an Option label, or free text for a nuanced recommendation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = ask::question::RECOMMENDED)]
     pub recommended: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct QuestionOption {
-    /// The choice as returned in the answer. Unique within the question.
+    #[schemars(description = ask::option::LABEL)]
     pub label: String,
-    /// What this choice means and implies.
+    #[schemars(description = ask::option::DESCRIPTION)]
     pub description: String,
-    /// Optional artifact to compare (code snippet, mockup), shown in monospace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = ask::option::PREVIEW)]
     pub preview: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WaitInput {
-    /// The Ticket you chose in `ask_user_question`.
+    #[schemars(description = wait::TICKET)]
     pub ticket: String,
 }
 
@@ -199,27 +199,26 @@ pub enum Status {
     Pending,
 }
 
-/// `structuredContent` of both tools.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = output::OUTPUT)]
 pub struct Output {
-    /// `answered` or `cancelled` when the round is finished; `pending` from
-    /// `wait_for_answers` while the user is still answering.
+    #[schemars(description = output::STATUS)]
     pub status: Status,
     pub ticket: String,
-    /// Question text → Answer. Multiple selections are comma-joined.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(description = output::ANSWERS)]
     pub answers: BTreeMap<String, String>,
-    /// Question text → the user's Note on it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[schemars(description = output::ANNOTATIONS)]
     pub annotations: BTreeMap<String, Annotation>,
-    /// Question texts the user left Unanswered.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(description = output::UNANSWERED)]
     pub unanswered: Vec<String>,
-    /// While pending: the round's title, to confirm it is yours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(description = output::TITLE)]
     pub title: Option<String>,
-    /// While pending: the round's question texts, to confirm it is yours.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(description = output::QUESTIONS)]
     pub questions: Vec<String>,
 }
 

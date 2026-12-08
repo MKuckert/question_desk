@@ -686,3 +686,20 @@ async fn closing_the_desk_cancels_every_open_round() {
     assert!(h.desk.sessions().is_empty());
     assert_eq!(h.desk.current(), None);
 }
+
+#[tokio::test]
+async fn agents_learn_from_the_server_instructions_to_use_the_desk_and_both_tools() {
+    let h = start().await;
+    let agent = h.agent().await;
+    let instructions = agent
+        .peer_info()
+        .and_then(|info| info.instructions.clone())
+        .expect("the server sends instructions");
+    for needle in [
+        "built-in ask tools",
+        "ask_user_question",
+        "wait_for_answers",
+    ] {
+        assert!(instructions.contains(needle), "instructions name {needle}");
+    }
+}

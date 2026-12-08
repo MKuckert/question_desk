@@ -30,6 +30,7 @@ use serde_json::Value;
 use tokio::task::JoinHandle;
 
 use crate::{
+    descriptions,
     desk::Desk,
     desk::{Attachment, Client},
     format::{self, RoundResult},
@@ -211,50 +212,16 @@ const ASK: &str = "ask_user_question";
 const WAIT: &str = "wait_for_answers";
 
 fn tools() -> Vec<Tool> {
-    let mut ask = Tool::new(ASK, ASK_DESCRIPTION, schema_for_type::<AskInput>());
+    let mut ask = Tool::new(ASK, descriptions::ask::TOOL, schema_for_type::<AskInput>());
     ask.output_schema = Some(schema_for_output::<Output>());
-    let mut wait = Tool::new(WAIT, WAIT_DESCRIPTION, schema_for_type::<WaitInput>());
+    let mut wait = Tool::new(
+        WAIT,
+        descriptions::wait::TOOL,
+        schema_for_type::<WaitInput>(),
+    );
     wait.output_schema = Some(schema_for_output::<Output>());
     vec![ask, wait]
 }
-
-const ASK_DESCRIPTION: &str = "\
-Ask the user questions in the Question Desk window and wait for the answers. Use it instead of \
-the built-in AskUserQuestion; the fields are the same, without its limits.
-
-How to ask well:
-- Bundle all related decisions into one call: any number of `questions`, each with any number \
-of `options` (zero options for an open question answered in free text).
-- Put context, trade-offs and consequences into the question's `body` (Markdown). Keep \
-`question` a single clear sentence and `header` a short chip label.
-- Always set `recommended` to your suggested answer: an option label, or free text for a \
-nuanced recommendation.
-- Use `multiSelect` when several options can apply; give options a `preview` (code, mockup) \
-when the user should compare artifacts.
-- Set `title` (what the round is about) and `source` (project or working directory).
-
-Tickets: `ticket` is required. Choose a short, unique id with a random suffix, e.g. \
-`db-choice-7f3`. This call blocks until the user submits or cancels, which can take many \
-minutes. If the call is interrupted or times out, do not ask again with a new ticket: call \
-`wait_for_answers` with the same ticket (or repeat this exact call) to pick up the answers.
-
-Delivery: once the answers were sent to you, the round is delivered and its ticket is \
-released; a later call with that ticket and different questions opens a new round. Asking \
-for a delivered round's answers again (same questions, or `wait_for_answers`) needs the \
-user's confirmation: the call waits for it, and if the user declines it fails with an \
-error telling you to ask again with a new ticket.
-
-The result has the AskUserQuestion shape, plus `structuredContent` with `status` \
-(`answered` | `cancelled`), `answers`, `annotations` (the user's notes) and `unanswered`. \
-The user may leave questions unanswered or cancel; follow up on those instead of guessing.";
-
-const WAIT_DESCRIPTION: &str = "\
-Pick up the answers of a question round by the ticket you chose in `ask_user_question`, \
-after that call was interrupted or timed out. Blocks up to about 50 seconds and returns the \
-answers, or status `pending` with the round's title and questions so you can confirm it is \
-yours; call it again while pending. An unknown ticket is an error. If the answers were \
-already delivered to you once, the user must confirm sending them again; until then the \
-status is `pending`, and a declined request is an error.";
 
 fn tool_error(message: impl Into<String>) -> CallToolResponse {
     CallToolResult::error(vec![ContentBlock::text(message.into())]).into()
@@ -277,9 +244,12 @@ fn success(text: String, output: Output) -> CallToolResponse {
 
 impl ServerHandler for Handler {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
-            Implementation::new("question-desk", env!("CARGO_PKG_VERSION")),
-        )
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new(
+                "question-desk",
+                env!("CARGO_PKG_VERSION"),
+            ))
+            .with_instructions(descriptions::SERVER)
     }
 
     async fn list_tools(

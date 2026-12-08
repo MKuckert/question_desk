@@ -1,5 +1,6 @@
 //! The Question Desk: a desktop app hosting an MCP server that asks the user questions.
 pub mod config;
+pub mod descriptions;
 pub mod desk;
 pub mod export;
 pub mod format;
