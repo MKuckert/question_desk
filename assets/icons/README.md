@@ -23,4 +23,4 @@ palette-day-bright, palette-night, palette-day-night-iec
 `chat` and `auto_awesome` (Outlined, 24 px) from
 [google/material-design-icons](https://github.com/google/material-design-icons), Apache License 2.0
 (`LICENSE-material-symbols.txt`). Stand-ins for OpenBridge's `ai-message` and `ai-star` until those
-are Apache-2.0 on 2027-03-01; see `.scratch/openbridge-redesign/issues/01-openbridge-ai-icons.md`.
+are Apache-2.0 on 2027-03-01; see [#4](https://github.com/MKuckert/question_desk/issues/4).
