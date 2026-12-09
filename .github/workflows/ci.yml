@@ -3,7 +3,8 @@ name: CI
 # Pushes and pull requests test on Linux only: macOS and Windows runners can
 # queue for a long time. All platforms are tested nightly (skipped when the
 # commit already passed on all of them), on manual runs, and by the release
-# workflow, which calls this one before building.
+# workflow, which calls this one before building. A nightly macOS job that
+# fails or finds no runner does not fail the run.
 on:
   push:
     branches: [main]
@@ -61,9 +62,20 @@ jobs:
           if [ "$ALL_PLATFORMS" = "true" ] || [ "$EVENT" = "workflow_dispatch" ]; then
             os="$all"
           elif [ "$EVENT" = "schedule" ]; then
-            tested=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
-              --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")] | length')
-            if [ "$tested" -gt 0 ]; then
+            # A nightly run succeeds even if its macOS job did not (see the
+            # test job), so a run only counts if all of its test jobs passed.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+              --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | .id')
+            tested=false
+            for run in $runs; do
+              failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" \
+                --jq '[.jobs[] | select(.name | startswith("test (")) | select(.conclusion != "success")] | length')
+              if [ "$failed" -eq 0 ]; then
+                tested=true
+                break
+              fi
+            done
+            if [ "$tested" = "true" ]; then
               echo "$GITHUB_SHA already passed on all platforms, nothing to test"
               os='[]'
             else
@@ -79,6 +91,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.os != '[]'
     runs-on: ${{ matrix.os }}
+    # macOS runners are sometimes not available at all (the job is cancelled
+    # after waiting). That must not fail the nightly run; releases and manual
+    # runs still require macOS to pass.
+    continue-on-error: ${{ matrix.os == 'macos-latest' && github.event_name == 'schedule' }}
     strategy:
       fail-fast: false
       matrix:
