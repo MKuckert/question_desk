@@ -1,16 +1,20 @@
 name: CI
 
 # Pushes and pull requests test on Linux only: macOS and Windows runners can
-# queue for a long time. All platforms are tested nightly (skipped when the
-# commit already passed on all of them), on manual runs, and by the release
-# workflow, which calls this one before building. A nightly macOS job that
-# fails or finds no runner does not fail the run.
+# queue for a long time. All platforms are tested three times a day (skipped
+# when the commit already passed on all of them), on manual runs, and by the
+# release workflow, which calls this one before building. A scheduled macOS
+# job that fails or finds no runner does not fail the run.
 on:
   push:
     branches: [main]
   pull_request:
+  # Three slots, so a commit whose macOS job found no runner gets another
+  # try. Later slots test nothing once a run passed everywhere.
   schedule:
     - cron: "17 3 * * *"
+    - cron: "17 9 * * *"
+    - cron: "17 15 * * *"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -42,8 +46,8 @@ jobs:
           components: rustfmt
       - run: cargo fmt --check
 
-  # Picks the platforms to test on. The nightly run asks the API whether this
-  # commit already has a successful all-platform run (nightly or manual) and
+  # Picks the platforms to test on. A scheduled run asks the API whether this
+  # commit already has a successful all-platform run (scheduled or manual) and
   # tests nothing if so.
   plan:
     runs-on: ubuntu-latest
@@ -62,7 +66,7 @@ jobs:
           if [ "$ALL_PLATFORMS" = "true" ] || [ "$EVENT" = "workflow_dispatch" ]; then
             os="$all"
           elif [ "$EVENT" = "schedule" ]; then
-            # A nightly run succeeds even if its macOS job did not (see the
+            # A scheduled run succeeds even if its macOS job did not (see the
             # test job), so a run only counts if all of its test jobs passed.
             runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
               --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | .id')
@@ -92,7 +96,7 @@ jobs:
     if: needs.plan.outputs.os != '[]'
     runs-on: ${{ matrix.os }}
     # macOS runners are sometimes not available at all (the job is cancelled
-    # after waiting). That must not fail the nightly run; releases and manual
+    # after waiting). That must not fail a scheduled run; releases and manual
     # runs still require macOS to pass.
     continue-on-error: ${{ matrix.os == 'macos-latest' && github.event_name == 'schedule' }}
     strategy:
