@@ -287,7 +287,7 @@ fn apply(style: &mut Style, p: &Palette) {
     v.window_fill = p.surface;
     v.faint_bg_color = p.surface;
     v.extreme_bg_color = p.sunken;
-    v.code_bg_color = p.sunken;
+    v.code.bg_color = p.sunken;
     v.text_edit_bg_color = Some(p.surface);
     v.hyperlink_color = p.accent;
     v.warn_fg_color = p.warn;
