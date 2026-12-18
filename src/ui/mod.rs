@@ -236,33 +236,66 @@ impl App {
         let open_round = round.as_ref().filter(|r| r.finished.is_none());
 
         let p = theme::of(ui);
-        let bar = Frame::new()
-            .fill(p.panel)
-            .inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_S as i8));
+        theme::paint_backdrop(ui.painter(), ui.max_rect(), p);
+        let edge = (SPACE_S + 2.0) as i8;
+        let gap = SPACE_S as i8;
+        let bar_padding = Margin::symmetric(SPACE_M as i8, SPACE_S as i8 - 2);
         egui::Panel::top("top")
-            .frame(bar)
+            .show_separator_line(false)
+            .frame(
+                theme::glass_bar(
+                    p,
+                    Margin {
+                        left: edge,
+                        right: edge,
+                        top: edge,
+                        bottom: gap / 2,
+                    },
+                )
+                .inner_margin(bar_padding),
+            )
             .show(ui, |ui| self.top_bar(ui, round.as_ref()));
         if let Some(round) = open_round {
             egui::Panel::bottom("footer")
-                .frame(bar.inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_M as i8)))
+                .show_separator_line(false)
+                .frame(
+                    theme::glass_bar(
+                        p,
+                        Margin {
+                            left: edge,
+                            right: edge,
+                            top: gap / 2,
+                            bottom: edge,
+                        },
+                    )
+                    .inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_M as i8)),
+                )
                 .show(ui, |ui| self.footer(ui, round));
         }
         let mut sidebar_open = self.sidebar_open;
         egui::Panel::left("sidebar")
             .resizable(true)
+            .show_separator_line(false)
             .default_size(260.0)
             .min_size(200.0)
-            .frame(Frame::new().fill(p.panel).inner_margin(SPACE_M))
+            .frame(
+                theme::glass_bar(
+                    p,
+                    Margin {
+                        left: edge,
+                        right: 0,
+                        top: gap / 2,
+                        bottom: gap / 2,
+                    },
+                )
+                .inner_margin(SPACE_M),
+            )
             .show_collapsible(ui, &mut sidebar_open, |ui| {
                 self.sidebar(ui, &sessions, &redeliveries, &history, round.as_ref())
             });
         self.sidebar_open = sidebar_open;
         egui::CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(p.bg)
-                    .inner_margin(Margin::symmetric(0, SPACE_L as i8)),
-            )
+            .frame(Frame::new().inner_margin(Margin::symmetric(0, SPACE_L as i8)))
             .show(ui, |ui| {
                 page_column(ui, |ui| match &round {
                     None => self.empty_state(ui),
@@ -436,7 +469,7 @@ impl App {
         {
             self.open_settings();
         }
-        theme_buttons(ui);
+        theme::glass_group(ui, theme_buttons);
         let Some(round) = round else { return };
         if ui
             .add(
@@ -762,7 +795,7 @@ impl App {
     /// A Re-delivery Request: who wants which Delivered result again, and the decision.
     fn redelivery_banner(&mut self, ui: &mut egui::Ui, request: &RedeliveryView) {
         let p = theme::of(ui);
-        card_frame(theme::tint(p.warn, 0.12), Stroke::new(1.0, p.warn)).show(ui, |ui| {
+        card_frame(ui, theme::tint(p.warn, 0.12), Stroke::new(1.0, p.warn)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.add(icon(icons::WARN, 16.0, p.warn));
@@ -884,7 +917,7 @@ impl App {
                 ));
                 ui.add_space(SPACE_S);
                 if let Some(body) = &question.body {
-                    card_frame(p.surface, Stroke::new(1.0, p.border)).show(ui, |ui| {
+                    card_frame(ui, p.surface, Stroke::new(1.0, p.sheen)).show(ui, |ui| {
                         ScrollArea::vertical()
                             .id_salt(("body", &round.ticket, index))
                             .max_height((ui.ctx().content_rect().height() * 0.35).max(120.0))
@@ -1063,7 +1096,7 @@ impl App {
             .id_salt(("finished", &round.id))
             .show(ui, |ui| {
                 for (i, question) in round.questions.iter().enumerate() {
-                    card_frame(p.surface, Stroke::new(1.0, p.border)).show(ui, |ui| {
+                    card_frame(ui, p.surface, Stroke::new(1.0, p.sheen)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         self.finished_question(ui, round, question, i);
                     });
@@ -1177,7 +1210,7 @@ impl App {
                             let border = match (answered, hovered) {
                                 (false, _) => p.warn,
                                 (true, true) => p.border_strong,
-                                (true, false) => p.border,
+                                (true, false) => p.sheen,
                             };
                             let fill = if hovered { p.hover } else { p.surface };
                             (fill, Stroke::new(1.0, border))
@@ -1841,12 +1874,8 @@ fn page_column(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), add_contents);
 }
 
-fn card_frame(fill: Color32, stroke: Stroke) -> Frame {
-    Frame::new()
-        .fill(fill)
-        .stroke(stroke)
-        .corner_radius(theme::RADIUS)
-        .inner_margin(SPACE_M)
+fn card_frame(ui: &egui::Ui, fill: Color32, stroke: Stroke) -> Frame {
+    theme::card(theme::of(ui), fill, stroke)
 }
 
 /// A full-width card that reacts to the mouse; `style` maps "hovered" to fill and border.
@@ -1856,7 +1885,7 @@ fn clickable_card(
     add_contents: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
     let (fill, stroke) = style(false);
-    let mut prepared = card_frame(fill, stroke).begin(ui);
+    let mut prepared = card_frame(ui, fill, stroke).begin(ui);
     prepared
         .content_ui
         .set_width(prepared.content_ui.available_width());
@@ -1880,7 +1909,7 @@ fn option_card(
         |hovered| match (selected, hovered) {
             (true, _) => (theme::tint(p.accent, 0.12), Stroke::new(1.5, p.accent)),
             (false, true) => (p.hover, Stroke::new(1.0, p.border_strong)),
-            (false, false) => (p.surface, Stroke::new(1.0, p.border)),
+            (false, false) => (p.surface, Stroke::new(1.0, p.sheen)),
         },
         |ui| {
             ui.horizontal(|ui| {
@@ -1979,32 +2008,37 @@ fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
 
 fn preview_panel(ui: &mut egui::Ui, preview: Option<&str>) {
     let p = theme::of(ui);
-    card_frame(p.sunken, Stroke::new(1.0, p.border)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.add(icon(icons::EYE, 14.0, p.muted));
-            ui.label(
-                RichText::new("PREVIEW")
-                    .font(theme::semibold(theme::TEXT_SMALL))
-                    .color(p.muted),
-            );
-        });
-        ScrollArea::both()
-            .id_salt("preview")
-            .max_height(420.0)
-            .show(ui, |ui| match preview {
-                Some(preview) => {
-                    ui.label(
-                        RichText::new(preview)
-                            .font(FontId::monospace(theme::TEXT_MONO))
-                            .color(p.text),
-                    );
-                }
-                None => {
-                    ui.label(RichText::new("Hover an option to see its preview.").color(p.muted));
-                }
+    // Inset rather than lifted: no shadow.
+    card_frame(ui, p.sunken, Stroke::new(1.0, p.border))
+        .shadow(egui::Shadow::NONE)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.add(icon(icons::EYE, 14.0, p.muted));
+                ui.label(
+                    RichText::new("PREVIEW")
+                        .font(theme::semibold(theme::TEXT_SMALL))
+                        .color(p.muted),
+                );
             });
-    });
+            ScrollArea::both()
+                .id_salt("preview")
+                .max_height(420.0)
+                .show(ui, |ui| match preview {
+                    Some(preview) => {
+                        ui.label(
+                            RichText::new(preview)
+                                .font(FontId::monospace(theme::TEXT_MONO))
+                                .color(p.text),
+                        );
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new("Hover an option to see its preview.").color(p.muted),
+                        );
+                    }
+                });
+        });
 }
 
 /// A sidebar entry: title, progress and age, flag for disconnected rounds.
@@ -2053,7 +2087,7 @@ fn badge(ui: &egui::Ui, text: &str, fill: Color32) -> egui::Atom<'static> {
     let padding = egui::vec2(SPACE_S, 2.0);
     egui::Atom::paint(galley.size() + 2.0 * padding, move |ui, args| {
         let painter = ui.painter();
-        painter.rect_filled(args.rect, theme::RADIUS, fill);
+        painter.rect_filled(args.rect, theme::RADIUS_PILL, fill);
         painter.galley(args.rect.min + padding, galley.clone(), p.on_accent);
     })
 }
@@ -2187,7 +2221,7 @@ fn theme_buttons(ui: &mut egui::Ui) {
                 egui::Button::image(button_icon(image))
                     .image_tint_follows_text_color(true)
                     .selected(selected)
-                    .with_class(theme::NAV),
+                    .with_class(theme::SEGMENT),
             )
             .on_hover_text(hint);
         // The button has no text, so name it for screen readers; the tooltip doesn't.
