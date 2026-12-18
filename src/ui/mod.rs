@@ -332,7 +332,7 @@ impl App {
         if let Err(e) = std::fs::write(&path, text) {
             log::error!("cannot export to {}: {e}", path.display());
             self.notice = Some(format!(
-                "The round could not be exported to {}: {e}",
+                "The round could not be exported to {}: {e}. Pick another folder and export again.",
                 path.display()
             ));
         }
@@ -493,7 +493,7 @@ impl App {
         {
             self.sidebar_open = !self.sidebar_open;
         }
-        ui.add(icon(icons::LOGO, 20.0, p.accent));
+        ui.add(icon(icons::LOGO, 20.0, p.text_strong));
         let wordmark = RichText::new("Question Desk")
             .font(theme::semibold(theme::TEXT_BODY))
             .color(p.text_strong);
@@ -523,7 +523,7 @@ impl App {
         let disconnected = !round.connected && round.finished.is_none();
         const WARNING: &str = "Agent disconnected";
         let widths = header::Widths {
-            fixed: start - ui.available_width() + width(ui, "/", body.clone()),
+            fixed: start - ui.available_width() + width(ui, "/", semibold.clone()),
             wordmark: width(ui, "Question Desk", semibold.clone()),
             session: width(ui, &round.session, body.clone()),
             title: round
@@ -545,7 +545,7 @@ impl App {
             ui.label(wordmark);
         }
         if plan.session.is_some() || plan.title.is_some() {
-            ui.label(RichText::new("/").color(p.border_strong));
+            ui.label(RichText::new("/").font(semibold.clone()).color(p.accent));
         }
         if let Some(budget) = plan.session {
             truncated_label(
@@ -897,8 +897,8 @@ impl App {
                 }
                 if let Some(recommendation) = &question.recommendation_text {
                     ui.horizontal_wrapped(|ui| {
-                        ui.add(icon(icons::SPARKLES, 16.0, p.accent));
-                        theme::accent_chip(ui, "Recommended");
+                        ui.add(icon(icons::SPARKLES, 16.0, p.info));
+                        theme::info_chip(ui, "Recommended");
                         ui.label(recommendation);
                     });
                     ui.add_space(SPACE_S);
@@ -1113,7 +1113,7 @@ impl App {
                     color,
                 ));
                 if option.recommended {
-                    theme::accent_chip(ui, "Recommended");
+                    theme::info_chip(ui, "Recommended");
                 }
                 if !option.description.is_empty() {
                     ui.label(marked(ui, &option.description, body_font(ui), p.muted));
@@ -1805,7 +1805,7 @@ fn server_status(started: Result<String, String>) -> String {
         }
         Err(e) => {
             log::error!("{e}");
-            format!("The MCP server did not start: {e}")
+            format!("The MCP server did not start: {e}. Check the address and port in Settings, then save to try again.")
         }
     }
 }
@@ -1899,7 +1899,7 @@ fn option_card(
                             p.text_strong,
                         ));
                         if option.recommended {
-                            theme::accent_chip(ui, "Recommended");
+                            theme::info_chip(ui, "Recommended");
                         }
                     });
                     if !option.description.is_empty() {
@@ -1922,7 +1922,7 @@ fn selection_mark(ui: &mut egui::Ui, multi_select: bool, selected: bool) {
         (p.surface, Stroke::new(1.5, p.border_strong))
     };
     if multi_select {
-        painter.rect(rect, 5.0, fill, stroke, egui::StrokeKind::Inside);
+        painter.rect(rect, theme::RADIUS, fill, stroke, egui::StrokeKind::Inside);
         if selected {
             icon(icons::CHECK, 14.0, p.on_accent).paint_at(ui, rect.shrink(3.0));
         }
@@ -1940,7 +1940,7 @@ fn key_badge(ui: &mut egui::Ui, key: &str) {
     Frame::new()
         .fill(p.sunken)
         .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(5)
+        .corner_radius(theme::RADIUS)
         .inner_margin(Margin::symmetric(6, 0))
         .show(ui, |ui| {
             ui.label(

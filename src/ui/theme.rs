@@ -1,7 +1,11 @@
-//! The bespoke look: design tokens, fonts, both egui themes and the class-based button theme.
+//! The slashwhy look: design tokens, fonts, both egui themes and the class-based button theme.
 //!
 //! Every color, radius and spacing the window uses comes from here. Light and dark share the
-//! tokens and differ only in their [`Palette`].
+//! tokens and differ only in their [`Palette`]. The palettes follow the slashwhy brand: Black Ink
+//! and white surfaces with grays for hierarchy (about 60/30), and Grapefruit as the one
+//! interaction color (at most about 10%). Ultra Violet carries warnings, Azure Green success and
+//! Yale Blue information. Text colors are the brand's WCAG-checked web values, not the raw hex.
+//! Dark mode is the brand's primary style.
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontFamily, FontId, Frame, Margin, Shadow,
@@ -14,23 +18,24 @@ use eframe::egui::{
 
 // ---- Tokens -------------------------------------------------------------------------------
 
-/// Corner radius of widgets, cards and chips' container frames.
-pub const RADIUS: u8 = 4;
+/// Corner radius of widgets, cards and chips' container frames: crisp, like the brand's
+/// square and triangle shapes and its 2 px icon radius.
+pub const RADIUS: u8 = 2;
 /// Corner radius of windows and dialogs.
-pub const RADIUS_LG: u8 = 8;
-/// Spacing scale.
+pub const RADIUS_LG: u8 = 4;
+/// Spacing scale on the brand's 8 px base (1, 2, 3 × 8), with a half step for tight groups.
 pub const SPACE_XS: f32 = 4.0;
 pub const SPACE_S: f32 = 8.0;
-pub const SPACE_M: f32 = 12.0;
-pub const SPACE_L: f32 = 16.0;
+pub const SPACE_M: f32 = 16.0;
+pub const SPACE_L: f32 = 24.0;
 
-/// Text sizes.
+/// Text sizes, after the brand's type ladder (UI text 15, H5 24, H4 32).
 pub const TEXT_SMALL: f32 = 12.0;
 pub const TEXT_BODY: f32 = 15.0;
 pub const TEXT_BUTTON: f32 = 14.0;
 pub const TEXT_MONO: f32 = 13.0;
-pub const TEXT_TITLE: f32 = 20.0;
-pub const TEXT_HEADING: f32 = 24.0;
+pub const TEXT_TITLE: f32 = 22.0;
+pub const TEXT_HEADING: f32 = 28.0;
 
 /// The colors of one theme.
 #[derive(Debug, Clone, Copy)]
@@ -45,65 +50,83 @@ pub struct Palette {
     pub sunken: Color32,
     /// A hovered surface.
     pub hover: Color32,
-    /// A pressed surface.
+    /// A pressed surface, and the selected sidebar entry.
     pub press: Color32,
     pub border: Color32,
     pub border_strong: Color32,
     pub text: Color32,
     pub text_strong: Color32,
     pub muted: Color32,
+    /// Grapefruit: the main action, the selected Option, new rounds. Safe as text.
     pub accent: Color32,
-    /// Text and icons on an accent fill.
+    /// The accent fill of a hovered and a pressed main action; `on_accent` keeps 4.5:1 on both.
+    pub accent_hover: Color32,
+    pub accent_press: Color32,
+    /// Text and icons on an accent, warning or info fill.
     pub on_accent: Color32,
+    /// Yale Blue: informational highlights such as "Recommended".
+    pub info: Color32,
+    /// Azure Green.
     pub success: Color32,
+    /// Ultra Violet: the brand has no amber.
     pub warn: Color32,
+    /// Deep Grapefruit: destructive confirmations.
     pub danger: Color32,
+    pub danger_hover: Color32,
+    pub danger_press: Color32,
     pub on_danger: Color32,
 }
 
-/// OpenBridge "dusk": neutral greys with the light dusk blue as accent.
+/// The brand's primary style: Black Ink, white headings, light gray body text.
 pub const DARK: Palette = Palette {
-    bg: Color32::from_rgb(0x14, 0x14, 0x14),
-    panel: Color32::from_rgb(0x1A, 0x1A, 0x1A),
-    surface: Color32::from_rgb(0x24, 0x24, 0x24),
-    sunken: Color32::from_rgb(0x0A, 0x0A, 0x0A),
-    hover: Color32::from_rgb(0x30, 0x30, 0x30),
-    press: Color32::from_rgb(0x3E, 0x3E, 0x3E),
-    border: Color32::from_rgb(0x30, 0x30, 0x30),
-    border_strong: Color32::from_rgb(0x4B, 0x4B, 0x4B),
-    text: Color32::from_rgb(0xEC, 0xEC, 0xEC),
+    bg: Color32::from_rgb(0x14, 0x14, 0x14),           // Black Ink
+    panel: Color32::from_rgb(0x19, 0x19, 0x19),        // sidebar
+    surface: Color32::from_rgb(0x1C, 0x1C, 0x1C),      // elevated
+    sunken: Color32::from_rgb(0x14, 0x14, 0x14),       // Black Ink
+    hover: Color32::from_rgb(0x28, 0x28, 0x28),        // Dark Gray
+    press: Color32::from_rgb(0x30, 0x30, 0x30),        // between Dark and Muted Gray
+    border: Color32::from_rgb(0x28, 0x28, 0x28),       // Dark Gray
+    border_strong: Color32::from_rgb(0x52, 0x52, 0x52), // Muted Gray
+    text: Color32::from_rgb(0xD7, 0xD7, 0xD7),         // Light Gray
     text_strong: Color32::WHITE,
-    muted: Color32::from_rgb(0xAE, 0xAE, 0xAE),
-    accent: Color32::from_rgb(0x94, 0xC2, 0xFD),
-    on_accent: Color32::from_rgb(0x19, 0x25, 0x34),
-    success: Color32::from_rgb(0x84, 0xBD, 0x7A),
-    warn: Color32::from_rgb(0xFA, 0x7D, 0x00),
-    // Darker than OpenBridge's alarm red so white labels keep 4.5:1 at rest, hovered and pressed.
-    danger: Color32::from_rgb(0x98, 0x2B, 0x27),
+    muted: Color32::from_rgb(0x99, 0x99, 0x99), // Mid Gray
+    accent: Color32::from_rgb(0xEA, 0x42, 0x5B), // Grapefruit 100
+    accent_hover: Color32::from_rgb(0xFF, 0x85, 0x98), // Grapefruit Shade
+    accent_press: Color32::from_rgb(0xEA, 0x7A, 0x8B), // Mid Skin
+    // Black Ink on Grapefruit is 4.8:1; white would be 3.9:1.
+    on_accent: Color32::from_rgb(0x14, 0x14, 0x14),
+    info: Color32::from_rgb(0x40, 0x8A, 0xF5),
+    success: Color32::from_rgb(0x00, 0xEA, 0xBD), // Azure Green 100
+    warn: Color32::from_rgb(0xBD, 0x59, 0xF8),
+    danger: Color32::from_rgb(0xB7, 0x34, 0x50),       // Grapefruit 300
+    danger_hover: Color32::from_rgb(0xD6, 0x3C, 0x53), // Grapefruit 200
+    danger_press: Color32::from_rgb(0x7A, 0x22, 0x37), // Grapefruit 400
     on_danger: Color32::WHITE,
 };
 
-/// OpenBridge "day": near-white surfaces with the deep navy as accent.
+/// The brand's secondary style: white surfaces, Black Ink headings.
 pub const LIGHT: Palette = Palette {
-    bg: Color32::from_rgb(0xF0, 0xF0, 0xF0),
-    panel: Color32::from_rgb(0xF7, 0xF7, 0xF7),
+    bg: Color32::from_rgb(0xFA, 0xFA, 0xFA),
+    panel: Color32::from_rgb(0xF4, 0xF4, 0xF4), // Haze
     surface: Color32::WHITE,
-    sunken: Color32::from_rgb(0xEE, 0xEE, 0xEE),
-    hover: Color32::from_rgb(0xEE, 0xEE, 0xEE),
-    press: Color32::from_rgb(0xDD, 0xDD, 0xDD),
-    border: Color32::from_rgb(0xDD, 0xDD, 0xDD),
-    border_strong: Color32::from_rgb(0xBB, 0xBB, 0xBB),
-    text: Color32::from_rgb(0x1F, 0x1F, 0x1F),
-    text_strong: Color32::BLACK,
-    muted: Color32::from_rgb(0x52, 0x52, 0x52),
-    accent: Color32::from_rgb(0x18, 0x3A, 0x61),
-    on_accent: Color32::from_rgb(0xE6, 0xF0, 0xFD),
-    success: Color32::from_rgb(0x18, 0x81, 0x00),
-    // OpenBridge's warning orange (#F58402) is too light for text; this keeps 4.5:1 on `bg` and
-    // under `on_accent` chip labels.
-    warn: Color32::from_rgb(0xAE, 0x50, 0x00),
-    // Darker than OpenBridge's alarm red so white labels keep 4.5:1 at rest, hovered and pressed.
-    danger: Color32::from_rgb(0xAA, 0x00, 0x0E),
+    sunken: Color32::from_rgb(0xF4, 0xF4, 0xF4), // Haze
+    hover: Color32::from_rgb(0xEB, 0xEB, 0xEB),  // between Haze and Light Gray
+    press: Color32::from_rgb(0xE1, 0xE1, 0xE1),
+    border: Color32::from_rgb(0xD7, 0xD7, 0xD7), // Light Gray
+    border_strong: Color32::from_rgb(0x99, 0x99, 0x99), // Mid Gray
+    text: Color32::from_rgb(0x28, 0x28, 0x28),   // Dark Gray
+    text_strong: Color32::from_rgb(0x14, 0x14, 0x14), // Black Ink
+    muted: Color32::from_rgb(0x6B, 0x6B, 0x6B),
+    accent: Color32::from_rgb(0xB7, 0x34, 0x50), // Grapefruit 300, AA as text on white
+    accent_hover: Color32::from_rgb(0xD6, 0x3C, 0x53), // Grapefruit 200
+    accent_press: Color32::from_rgb(0x7A, 0x22, 0x37), // Grapefruit 400
+    on_accent: Color32::WHITE,
+    info: Color32::from_rgb(0x00, 0x52, 0xD6), // Yale Blue 200
+    success: Color32::from_rgb(0x00, 0x7A, 0x6E), // Azure Green 400
+    warn: Color32::from_rgb(0x99, 0x00, 0xF4),  // Ultra Violet 100
+    danger: Color32::from_rgb(0xB7, 0x34, 0x50), // Grapefruit 300
+    danger_hover: Color32::from_rgb(0xD6, 0x3C, 0x53),
+    danger_press: Color32::from_rgb(0x7A, 0x22, 0x37),
     on_danger: Color32::WHITE,
 };
 
@@ -174,22 +197,20 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
         } else if args.has_class(DANGER) {
             (p.danger, p.on_danger, None)
         } else if args.has_class(STEP_CURRENT) {
-            (p.accent, p.on_accent, None)
+            // Inverted neutral: the step bar is navigation, Grapefruit stays with the main action.
+            (p.text_strong, p.bg, None)
         } else if args.has_class(STEP_DONE) {
-            (
-                tint(p.success, 0.22),
-                p.text_strong,
-                Some(tint(p.success, 0.6)),
-            )
+            (p.press, p.text_strong, Some(p.border_strong))
         } else if args.has_class(STEP) {
-            (Color32::TRANSPARENT, p.muted, Some(p.border_strong))
+            (Color32::TRANSPARENT, p.muted, Some(p.border))
         } else if args.has_class(NAV) {
             let fill = if selected {
-                tint(p.accent, 0.18)
+                p.press
             } else {
                 Color32::TRANSPARENT
             };
-            (fill, p.text, None)
+            let text = if selected { p.text_strong } else { p.text };
+            (fill, text, None)
         } else if args.has_class(GHOST) {
             (Color32::TRANSPARENT, p.muted, None)
         } else {
@@ -200,6 +221,12 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
         let (fill, text) = match state {
             WidgetState::Hovered if transparent => (p.hover, p.text_strong),
             WidgetState::Active if transparent => (p.press, p.text_strong),
+            // Brand steps, not computed shades, so the label keeps its contrast.
+            WidgetState::Hovered if fill == p.accent => (p.accent_hover, text),
+            WidgetState::Active if fill == p.accent => (p.accent_press, text),
+            WidgetState::Hovered if fill == p.danger => (p.danger_hover, text),
+            WidgetState::Active if fill == p.danger => (p.danger_press, text),
+            WidgetState::Hovered if fill == p.press => (p.hover, text),
             WidgetState::Hovered => (hovered(fill), text),
             WidgetState::Active => (pressed(fill), text),
             WidgetState::Inactive | WidgetState::Noninteractive => (fill, text),
@@ -309,7 +336,7 @@ fn apply(style: &mut Style, p: &Palette) {
     v.window_stroke = Stroke::new(1.0, p.border);
     v.window_corner_radius = CornerRadius::same(RADIUS_LG);
     v.menu_corner_radius = CornerRadius::same(RADIUS);
-    let shadow_alpha = if v.dark_mode { 110 } else { 28 };
+    let shadow_alpha = if v.dark_mode { 120 } else { 20 };
     v.window_shadow = Shadow {
         offset: [0, 8],
         blur: 28,
@@ -376,15 +403,10 @@ pub fn neutral_chip(ui: &mut egui::Ui, text: &str) {
     chip(ui, text, p.text, p.press);
 }
 
-/// An accent chip, e.g. "Recommended".
-pub fn accent_chip(ui: &mut egui::Ui, text: &str) {
+/// An info chip, e.g. "Recommended": Yale Blue, so Grapefruit stays with the selection.
+pub fn info_chip(ui: &mut egui::Ui, text: &str) {
     let p = of(ui);
-    let fg = if ui.visuals().dark_mode {
-        p.accent
-    } else {
-        pressed(p.accent)
-    };
-    chip(ui, text, fg, tint(p.accent, 0.16));
+    chip(ui, text, p.info, tint(p.info, 0.14));
 }
 
 #[cfg(test)]

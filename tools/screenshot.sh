@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Captures a screenshot of a private Question Desk instance's window, and only that window.
 #
-# Usage: tools/screenshot.sh [-o OUT.png] [-d DATA_DIR] [-s WIDTHxHEIGHT] [DEMO_ROUND...]
+# Usage: tools/screenshot.sh [-o OUT.png] [-d DATA_DIR] [-s WIDTHxHEIGHT] [-t light|dark] [DEMO_ROUND...]
 #
 #   -o OUT.png    where to write the PNG (default: /tmp/question-desk-<time>-<pid>.png)
 #   -s WxH        window size in points, e.g. 520x700 (default: the app's 1100x800)
+#   -t THEME      light or dark (default: follow the system)
 #   -d DATA_DIR   XDG data home for the instance; its rounds are in
 #                 DATA_DIR/question-desk/rounds/ (default: a fresh temp dir, so
 #                 screenshots never touch the user's History)
@@ -26,16 +27,18 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="/tmp/question-desk-$(date +%Y%m%d-%H%M%S)-$$.png"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 fi
 DATA=""
 SIZE=""
-while [[ "${1:-}" == "-o" || "${1:-}" == "-d" || "${1:-}" == "-s" ]]; do
+THEME=""
+while [[ "${1:-}" == "-o" || "${1:-}" == "-d" || "${1:-}" == "-s" || "${1:-}" == "-t" ]]; do
   case "$1" in
     -o) OUT="$2" ;;
     -d) DATA="$2" ;;
     -s) SIZE="$2" ;;
+    -t) THEME="$2" ;;
   esac
   shift 2
 done
@@ -47,6 +50,12 @@ if [[ -n "$SIZE" && ! "$SIZE" =~ ^[0-9]+x[0-9]+$ ]]; then
   echo "screenshot: -s takes WIDTHxHEIGHT, e.g. 520x700" >&2
   exit 1
 fi
+case "$THEME" in
+  "") ;;
+  light) THEME=Light ;;
+  dark) THEME=Dark ;;
+  *) echo "screenshot: -t takes light or dark" >&2; exit 1 ;;
+esac
 
 WORK="$(mktemp -d)"
 DATA="${DATA:-$WORK/data}"
@@ -94,12 +103,20 @@ PORT="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 
 URL="http://127.0.0.1:$PORT/mcp"
 mkdir -p "$WORK/config/question-desk" "$WORK/home"
 printf 'port = %s\n' "$PORT" >"$WORK/config/question-desk/config.toml"
+# eframe restores the window size and egui's theme preference from its saved state in the
+# (temporary) home dir.
+ENTRIES=()
 if [[ -n "$SIZE" ]]; then
-  # eframe restores the window size from its saved state in the (temporary) home dir.
+  ENTRIES+=("$(printf '"window": "(normal_geometry:(outer_position_pixels:None,scale_factor:2.0,inner_size_points:(x:%s.0,y:%s.0)),fullscreen:false,maximized:false)"' \
+    "${SIZE%x*}" "${SIZE#*x}")")
+fi
+if [[ -n "$THEME" ]]; then
+  ENTRIES+=("$(printf '"egui": "(options:(theme_preference:%s))"' "$THEME")")
+fi
+if [[ ${#ENTRIES[@]} -gt 0 ]]; then
   STATE="$WORK/home/Library/Application Support/question-desk"
   mkdir -p "$STATE"
-  printf '{"window": "(normal_geometry:(outer_position_pixels:None,scale_factor:2.0,inner_size_points:(x:%s.0,y:%s.0)),fullscreen:false,maximized:false)"}\n' \
-    "${SIZE%x*}" "${SIZE#*x}" >"$STATE/app.ron"
+  (IFS=,; printf '{%s}\n' "${ENTRIES[*]}") >"$STATE/app.ron"
 fi
 
 (cd "$ROOT" && cargo build --release --bins --quiet)
