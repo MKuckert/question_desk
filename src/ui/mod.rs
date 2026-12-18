@@ -1,6 +1,7 @@
 //! The Question Desk window: renders the `desk` read model and dispatches user intents.
 
 mod grapheme;
+mod header;
 mod icons;
 #[cfg(target_os = "macos")]
 mod macos_text_input;
@@ -406,97 +407,174 @@ impl App {
     // ---- Chrome ---------------------------------------------------------------------------
 
     fn top_bar(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
-        let p = theme::of(ui);
         ui.horizontal(|ui| {
-            let (toggle, tip) = if self.sidebar_open {
-                (icons::PANEL_CLOSE, "Hide open rounds")
-            } else {
-                (icons::PANEL_OPEN, "Show open rounds")
-            };
-            if ui
-                .add(
-                    egui::Button::image(button_icon(toggle))
-                        .image_tint_follows_text_color(true)
-                        .with_class(theme::GHOST),
-                )
-                .on_hover_text(tip)
-                .clicked()
-            {
-                self.sidebar_open = !self.sidebar_open;
-            }
-            ui.add(icon(icons::LOGO, 20.0, p.accent));
-            ui.label(
-                RichText::new("Question Desk")
-                    .font(theme::semibold(theme::TEXT_BODY))
-                    .color(p.text_strong),
-            );
-            if let Some(round) = round {
-                ui.label(RichText::new("/").color(p.border_strong));
-                ui.label(RichText::new(&round.session).color(p.muted));
-                if let Some(title) = &round.title {
-                    ui.label(
-                        RichText::new(title)
-                            .font(theme::semibold(theme::TEXT_BODY))
-                            .color(p.text),
-                    );
-                }
-                let mut times = format!("opened {}", time::clock(round.opened_at));
-                if let Some(finished) = &round.finished {
-                    times += &format!(
-                        " · {} {}",
-                        outcome_verb(finished.outcome),
-                        time::clock(finished.finished_at)
-                    );
-                }
-                ui.label(RichText::new(times).size(theme::TEXT_SMALL).color(p.muted));
-                if !round.connected && round.finished.is_none() {
-                    ui.add(icon(icons::WARN, 16.0, p.warn));
-                    ui.label(RichText::new("Agent disconnected").color(p.warn))
-                        .on_hover_text(
-                            "No Agent call is waiting for this round. Your answers are kept; \
-                             the Agent can pick them up with its ticket.",
-                        );
-                }
-            }
+            // The buttons on the right get their space first; the round details on the left
+            // take what is left (see `header`).
+            let compact = ui.available_width() < header::COMPACT_BELOW;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                theme_buttons(ui);
-                if ui
-                    .add(
-                        egui::Button::image(button_icon(icons::SETTINGS))
-                            .image_tint_follows_text_color(true)
-                            .with_class(theme::GHOST),
-                    )
-                    .on_hover_text(format!("Settings ({}{})", cmd_symbol(), ","))
-                    .clicked()
-                {
-                    self.open_settings();
-                }
-                let Some(round) = round else { return };
-                if ui
-                    .add(egui::Button::new("Export round…").with_class(theme::GHOST))
-                    .on_hover_text("Save this round as Markdown or JSON")
-                    .clicked()
-                {
-                    self.export = Some(round.id.clone());
-                }
-                ui.add_space(SPACE_S);
-                if let Some(finished) = &round.finished {
-                    theme::neutral_chip(ui, outcome_label(finished.outcome));
-                    return;
-                }
-                match round.step {
-                    Step::Question(i) => {
-                        ui.label(
-                            RichText::new(format!("{} / {}", i + 1, round.questions.len()))
-                                .font(theme::semibold(theme::TEXT_BUTTON))
-                                .color(p.muted),
-                        );
-                        theme::neutral_chip(ui, &round.questions[i].header);
-                    }
-                    Step::Review => theme::neutral_chip(ui, "Review"),
-                }
+                self.top_bar_actions(ui, round, compact);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    self.top_bar_details(ui, round);
+                });
             });
         });
+    }
+
+    /// The header's right side, laid out right to left: settings, theme, export, step. In a
+    /// `compact` header the export button is shorter and the question counter, which the step
+    /// bar also shows, is left out.
+    fn top_bar_actions(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>, compact: bool) {
+        let p = theme::of(ui);
+        if ui
+            .add(
+                egui::Button::image(button_icon(icons::SETTINGS))
+                    .image_tint_follows_text_color(true)
+                    .with_class(theme::GHOST),
+            )
+            .on_hover_text(format!("Settings ({}{})", cmd_symbol(), ","))
+            .clicked()
+        {
+            self.open_settings();
+        }
+        theme_buttons(ui);
+        let Some(round) = round else { return };
+        if ui
+            .add(
+                egui::Button::new(if compact {
+                    "Export…"
+                } else {
+                    "Export round…"
+                })
+                .with_class(theme::GHOST),
+            )
+            .on_hover_text("Save this round as Markdown or JSON")
+            .clicked()
+        {
+            self.export = Some(round.id.clone());
+        }
+        ui.add_space(SPACE_S);
+        if let Some(finished) = &round.finished {
+            theme::neutral_chip(ui, outcome_label(finished.outcome));
+            return;
+        }
+        match round.step {
+            Step::Question(i) => {
+                if !compact {
+                    ui.label(
+                        RichText::new(format!("{} / {}", i + 1, round.questions.len()))
+                            .font(theme::semibold(theme::TEXT_BUTTON))
+                            .color(p.muted),
+                    );
+                }
+                theme::neutral_chip(ui, &round.questions[i].header);
+            }
+            Step::Review => theme::neutral_chip(ui, "Review"),
+        }
+    }
+
+    /// The header's left side: sidebar toggle, logo, and the round's details, shortened or left
+    /// out as the width requires.
+    fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
+        let p = theme::of(ui);
+        let start = ui.available_width();
+        let (toggle, tip) = if self.sidebar_open {
+            (icons::PANEL_CLOSE, "Hide open rounds")
+        } else {
+            (icons::PANEL_OPEN, "Show open rounds")
+        };
+        if ui
+            .add(
+                egui::Button::image(button_icon(toggle))
+                    .image_tint_follows_text_color(true)
+                    .with_class(theme::GHOST),
+            )
+            .on_hover_text(tip)
+            .clicked()
+        {
+            self.sidebar_open = !self.sidebar_open;
+        }
+        ui.add(icon(icons::LOGO, 20.0, p.accent));
+        let wordmark = RichText::new("Question Desk")
+            .font(theme::semibold(theme::TEXT_BODY))
+            .color(p.text_strong);
+        let Some(round) = round else {
+            ui.label(wordmark);
+            return;
+        };
+
+        let gap = ui.spacing().item_spacing.x;
+        let width = |ui: &egui::Ui, text: &str, font: FontId| {
+            ui.painter()
+                .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
+                .size()
+                .x
+                + gap
+        };
+        let body = FontId::proportional(theme::TEXT_BODY);
+        let semibold = theme::semibold(theme::TEXT_BODY);
+        let mut times = format!("opened {}", time::clock(round.opened_at));
+        if let Some(finished) = &round.finished {
+            times += &format!(
+                " · {} {}",
+                outcome_verb(finished.outcome),
+                time::clock(finished.finished_at)
+            );
+        }
+        let disconnected = !round.connected && round.finished.is_none();
+        const WARNING: &str = "Agent disconnected";
+        let widths = header::Widths {
+            fixed: start - ui.available_width() + width(ui, "/", body.clone()),
+            wordmark: width(ui, "Question Desk", semibold.clone()),
+            session: width(ui, &round.session, body.clone()),
+            title: round
+                .title
+                .as_deref()
+                .map_or(0.0, |t| width(ui, t, semibold.clone())),
+            times: width(ui, &times, FontId::proportional(theme::TEXT_SMALL)),
+            warning_icon: if disconnected { 16.0 + gap } else { 0.0 },
+            warning_text: if disconnected {
+                width(ui, WARNING, body.clone())
+            } else {
+                0.0
+            },
+        };
+        // Each width includes the spacing after its item; the last item needs none.
+        let plan = header::plan(start + gap, widths);
+
+        if plan.wordmark {
+            ui.label(wordmark);
+        }
+        if plan.session.is_some() || plan.title.is_some() {
+            ui.label(RichText::new("/").color(p.border_strong));
+        }
+        if let Some(budget) = plan.session {
+            truncated_label(
+                ui,
+                RichText::new(&round.session).color(p.muted),
+                budget - gap,
+            );
+        }
+        if let (Some(title), Some(budget)) = (&round.title, plan.title) {
+            truncated_label(
+                ui,
+                RichText::new(title).font(semibold).color(p.text),
+                budget - gap,
+            );
+        }
+        if plan.times {
+            ui.label(RichText::new(times).size(theme::TEXT_SMALL).color(p.muted));
+        }
+        if disconnected {
+            const TIP: &str = "No Agent call is waiting for this round. Your answers are kept; \
+                               the Agent can pick them up with its ticket.";
+            let icon = ui.add(icon(icons::WARN, 16.0, p.warn));
+            if plan.warning_text {
+                ui.label(RichText::new(WARNING).color(p.warn))
+                    .on_hover_text(TIP);
+            } else {
+                icon.on_hover_text(format!("{WARNING}. {TIP}"));
+            }
+        }
     }
 
     fn sidebar(
@@ -2083,6 +2161,15 @@ fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text
 }
 
 /// The theme switcher: System, Dark, Light (laid out right to left).
+/// A one-line label that takes at most `width`, shortened with "…" (full text on hover).
+fn truncated_label(ui: &mut egui::Ui, text: RichText, width: f32) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width.max(0.0), ui.available_height()),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| ui.add(egui::Label::new(text).truncate()),
+    );
+}
+
 fn theme_buttons(ui: &mut egui::Ui) {
     let current = ui.ctx().options(|o| o.theme_preference);
     for (preference, image, hint) in [
