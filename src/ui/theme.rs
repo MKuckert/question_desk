@@ -255,12 +255,22 @@ fn install_fonts(ctx: &egui::Context) {
     ctx.add_font(FontInsert::new(
         SEMIBOLD,
         FontData::from_static(include_bytes!("../../assets/fonts/NotoSans-SemiBold.ttf")),
-        vec![InsertFontFamily {
-            family: FontFamily::Name(SEMIBOLD.into()),
-            priority: FontPriority::Highest,
-        }],
+        vec![
+            InsertFontFamily {
+                family: FontFamily::Name(SEMIBOLD.into()),
+                priority: FontPriority::Highest,
+            },
+            // Bold Markdown and headings in question bodies (see vendor/egui_commonmark_backend).
+            InsertFontFamily {
+                family: FontFamily::Name(MARKDOWN_BOLD.into()),
+                priority: FontPriority::Highest,
+            },
+        ],
     ));
 }
+
+/// The family the patched egui_commonmark_backend uses for bold text (`BOLD_FAMILY` there).
+const MARKDOWN_BOLD: &str = "bold";
 
 fn apply(style: &mut Style, p: &Palette) {
     for (text_style, font) in [
@@ -380,6 +390,58 @@ pub fn accent_chip(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `**bold**` in a Markdown body is set in the SemiBold face, not just a brighter color;
+    /// plain text and inline code keep their fonts.
+    #[test]
+    fn bold_markdown_uses_the_bold_face() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        let mut cache = egui_commonmark::CommonMarkCache::default();
+        let mut families = Vec::new();
+        for _ in 0..2 {
+            // The first frame loads the fonts.
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui_commonmark::CommonMarkViewer::new().show(
+                    ui,
+                    &mut cache,
+                    "plain **strong** `code`",
+                );
+            });
+            output.textures_delta.clear();
+            families = output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => Some(text.galley.clone()),
+                    _ => None,
+                })
+                .flat_map(|galley| {
+                    galley
+                        .job
+                        .sections
+                        .iter()
+                        .map(|s| {
+                            let range = s.byte_range.start.0..s.byte_range.end.0;
+                            let text = galley.job.text[range].trim().to_owned();
+                            (text, s.format.font_id.family.clone())
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .filter(|(text, _)| !text.is_empty())
+                .collect();
+        }
+        let family_of = |word: &str| {
+            families
+                .iter()
+                .find(|(text, _)| text == word)
+                .map(|(_, family)| family.clone())
+                .unwrap_or_else(|| panic!("{word:?} not rendered; got {families:?}"))
+        };
+        assert_eq!(family_of("strong"), FontFamily::Name(MARKDOWN_BOLD.into()));
+        assert_eq!(family_of("plain"), FontFamily::Proportional);
+        assert_eq!(family_of("code"), FontFamily::Monospace);
+    }
 
     /// Every button class lays out and paints in both themes, switching between frames.
     #[test]
