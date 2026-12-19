@@ -13,7 +13,9 @@ fn indented_text_with_a_long_path_stays_inside_the_row() {
     let ctx = egui::Context::default();
     // No renderer here to upload the font atlas to, so drop the texture delta on purpose:
     // epaint 0.38 asserts that a `TexturesDelta` is handled or cleared before it drops.
-    ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
+    ctx.run_ui(Default::default(), |_| {})
+        .textures_delta
+        .clear();
     let text = ". Writable: objects, refs, logs, packed-refs*, and per-worktree \
         HEAD/index/ORIG_HEAD/AUTO_MERGE/COMMIT_EDITMSG/REBASE_HEAD/CHERRY_PICK_HEAD/\
         rebase-merge/rebase-apply/sequencer/logs (+locks). shizo deny for ";
