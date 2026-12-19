@@ -4,7 +4,7 @@
   "groups": { "include": ["rust_runtime"] },
   "meta": {
     "name": "ask_user_question_ui",
-    "version": "14"
+    "version": "15"
   },
   "workdir": {
     "access": "readwrite"
@@ -16,6 +16,7 @@
       "~/Library/Application Support/question-desk",
       "~/.agents/skills/",
       "~/.config/question-desk",
+      "~/.local/share/question-desk",
       "~/repos/ask_user_question_ui",
       "~/repos/homebrew-tap"
     ],
