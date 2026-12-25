@@ -1,5 +1,3 @@
-//! Command-line flags that answer without opening the window.
-
 use std::process::Command;
 
 #[test]

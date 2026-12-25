@@ -131,7 +131,7 @@ It blocks until you Submit or Cancel. The text result uses one line for short An
 
 **`wait_for_answers(ticket)`** blocks up to ~50 s and returns the result, or `status: pending` with the round's `title` and question texts.
 
-A repeated `ask_user_question` with the same Ticket and the same Questions reattaches to the round; with different Questions it is an error.
+A repeated `ask_user_question` with the same Ticket and the same Questions reattaches to the round. With different Questions it is an error until the round is Delivered, i.e. its result was sent to an Agent; after that, it opens a new round. Asking for a Delivered result again needs your confirmation in the window.
 
 ## Answering
 

@@ -1,5 +1,3 @@
-//! The round file format: one JSON file per Question Round (ADR 0007).
-
 use question_desk::{
     schema::{Question, QuestionOption},
     store::{self, DraftAnswer, LoadError, Status, Store, StoredRound},
@@ -8,7 +6,7 @@ use serde_json::json;
 
 fn round(id: &str) -> StoredRound {
     StoredRound {
-        id: id.to_owned(),
+        id: id.into(),
         ticket: "db-1".to_owned(),
         session: "Claude Code · repo".to_owned(),
         title: Some("Storage".to_owned()),
@@ -177,8 +175,7 @@ fn a_finished_round_without_finished_at_is_still_readable() {
 fn a_failed_save_leaves_no_temp_file() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
-    // A directory in the file's place makes the rename fail after the temp file is written.
-    std::fs::create_dir_all(store.path_of("db-1").join("blocker")).unwrap();
+    std::fs::create_dir_all(store.path_of(&"db-1".into()).join("blocker")).unwrap();
     assert!(store.save(&round("db-1")).is_err());
     let mut names: Vec<String> = std::fs::read_dir(store.rounds_dir())
         .unwrap()
@@ -195,8 +192,8 @@ fn removing_a_round_also_removes_a_left_over_temp_file() {
     store.save(&round("db-1")).unwrap();
     let temp = store.rounds_dir().join(".db-1.json.tmp");
     std::fs::write(&temp, "answers").unwrap();
-    store.remove("db-1").unwrap();
+    store.remove(&"db-1".into()).unwrap();
     assert!(!temp.exists());
-    assert!(!store.exists("db-1"));
-    store.remove("db-1").unwrap();
+    assert!(!store.exists(&"db-1".into()));
+    store.remove(&"db-1".into()).unwrap();
 }

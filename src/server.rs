@@ -39,12 +39,10 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub struct ServerSettings {
-    /// Address or name to listen on.
     pub host: String,
     /// `0` picks a free port.
     pub port: u16,
     pub bearer_token: Option<String>,
-    /// Interval between Heartbeat progress notifications.
     pub heartbeat: Duration,
     /// How long `wait_for_answers` blocks before returning `pending`.
     pub pickup_wait: Duration,
@@ -75,7 +73,6 @@ impl RunningServer {
         self.addr
     }
 
-    /// Serves until the process ends or the server fails.
     pub async fn wait(mut self) {
         let _ = (&mut self.task).await;
     }
@@ -94,7 +91,6 @@ impl Drop for RunningServer {
     }
 }
 
-/// The app's MCP server on a runtime of its own, restartable with new settings.
 pub struct ServerControl {
     runtime: tokio::runtime::Runtime,
     desk: Desk,
@@ -135,7 +131,6 @@ impl ServerControl {
             .block_on(start(self.desk.clone(), settings.clone()))
             .map_err(|e| format!("cannot listen on {}:{}: {e}", settings.host, settings.port))?;
         let url = format!("http://{}/mcp", server.addr());
-        // A restore after a failed restart must come back on the same port.
         let settings = ServerSettings {
             port: server.addr().port(),
             ..settings
@@ -179,7 +174,6 @@ pub async fn start(desk: Desk, settings: ServerSettings) -> std::io::Result<Runn
     Ok(RunningServer { addr, task })
 }
 
-/// Rejects browsers (any `Origin` header, 403) and clients without the bearer token (401).
 async fn guard(
     State(settings): State<Arc<ServerSettings>>,
     request: Request,
@@ -200,6 +194,13 @@ async fn guard(
         }
     }
     next.run(request).await
+}
+
+fn client_of(context: &RequestContext<RoleServer>) -> Option<Client> {
+    context.meta.client_info().map(|c| Client {
+        name: c.name,
+        title: c.title,
+    })
 }
 
 #[derive(Clone)]
@@ -227,8 +228,6 @@ fn tool_error(message: impl Into<String>) -> CallToolResponse {
     CallToolResult::error(vec![ContentBlock::text(message.into())]).into()
 }
 
-/// The response for a finished wait: the result (the round is Delivered by now, see
-/// [`Attachment::finished`]), or the error of a declined Re-delivery Request.
 fn deliver(outcome: Result<RoundResult, String>) -> CallToolResponse {
     match outcome {
         Ok(result) => success(format::text(&result), format::structured(&result)),
@@ -282,10 +281,7 @@ impl Handler {
         };
         // Only the per-request `_meta` identifies the client; in stateless mode the peer
         // info is a placeholder (ADR 0001).
-        let client = context.meta.client_info().map(|c| Client {
-            name: c.name,
-            title: c.title,
-        });
+        let client = client_of(&context);
         let mut attachment = match self.desk.ask(input, client) {
             Ok(attachment) => attachment,
             Err(e) => return tool_error(e),
@@ -305,10 +301,7 @@ impl Handler {
             Ok(input) => input,
             Err(e) => return tool_error(e),
         };
-        let client = context.meta.client_info().map(|c| Client {
-            name: c.name,
-            title: c.title,
-        });
+        let client = client_of(&context);
         let Some(mut attachment) = self.desk.pickup(&input.ticket, client) else {
             return tool_error(format!(
                 "unknown ticket {:?}: the Question Desk has no question round with this ticket",
@@ -333,8 +326,6 @@ impl Handler {
         }
     }
 
-    /// Waits for the round's result until the call is cancelled or `deadline` passes,
-    /// sending a Heartbeat meanwhile if the client gave a progress token.
     async fn wait(
         &self,
         attachment: &mut Attachment,

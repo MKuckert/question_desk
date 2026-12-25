@@ -1,8 +1,5 @@
 name: Release
 
-# Push a tag like `v0.1.0` to build the app for every target and attach the
-# archives to a GitHub Release. The release version comes from the tag; the
-# `version` in Cargo.toml does not need to match.
 on:
   push:
     tags: ["v*"]
@@ -20,8 +17,6 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  # Every platform is tested before anything is built; pushes to main only
-  # test on Linux (see ci.yml).
   test:
     uses: ./.github/workflows/ci.yml
     permissions:
@@ -48,8 +43,6 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      # The tag is the source of truth for the release version: stamp it into
-      # Cargo.toml and Cargo.lock (so `--locked` still passes) before building.
       - name: Set version from tag
         shell: bash
         run: |
@@ -127,11 +120,7 @@ jobs:
             gh release create "$TAG" dist/* --title "$TAG" --generate-notes
           fi
 
-      # Notifies MKuckert/homebrew-tap to bump the question-desk formula to
-      # this release. Runs with its own token (a PAT with contents read+write
-      # on the tap repo only; stored as the BUMP_TAP_TOKEN secret in this
-      # repo). Must not fail the release if the dispatch itself errors: the
-      # archives are already published and the tap can be bumped manually.
+      # BUMP_TAP_TOKEN: a PAT with contents read+write on MKuckert/homebrew-tap only.
       - name: Trigger tap bump
         continue-on-error: true
         env:

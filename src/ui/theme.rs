@@ -1,30 +1,25 @@
-//! The bespoke look: design tokens, fonts, both egui themes and the class-based button theme.
-//!
-//! Every color, radius and spacing the window uses comes from here. Light and dark share the
-//! tokens and differ only in their [`Palette`].
-
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontFamily, FontId, Frame, Margin, Shadow,
-    Stroke, Style, TextStyle, Theme,
+    Stroke, Style, TextStyle, Theme, Vec2,
     class::HasClasses as _,
     epaint::text::{FontInsert, FontPriority, InsertFontFamily},
     theme::{DefaultStyle, StyleProvider},
+    vec2,
     widget_style::{ButtonStyle, StyleArgs, WidgetState},
 };
+use egui_commonmark_backend::misc::BOLD_FAMILY;
 
-// ---- Tokens -------------------------------------------------------------------------------
-
-/// Corner radius of widgets, cards and chips' container frames.
 pub const RADIUS: u8 = 4;
-/// Corner radius of windows and dialogs.
 pub const RADIUS_LG: u8 = 8;
-/// Spacing scale.
+pub const RADIUS_MARK: u8 = 5;
+pub const BORDER: f32 = 1.0;
+pub const BORDER_THICK: f32 = 1.5;
+pub const SPACE_XXS: f32 = 2.0;
 pub const SPACE_XS: f32 = 4.0;
 pub const SPACE_S: f32 = 8.0;
 pub const SPACE_M: f32 = 12.0;
 pub const SPACE_L: f32 = 16.0;
 
-/// Text sizes.
 pub const TEXT_SMALL: f32 = 12.0;
 pub const TEXT_BODY: f32 = 15.0;
 pub const TEXT_BUTTON: f32 = 14.0;
@@ -32,20 +27,38 @@ pub const TEXT_MONO: f32 = 13.0;
 pub const TEXT_TITLE: f32 = 20.0;
 pub const TEXT_HEADING: f32 = 24.0;
 
-/// The colors of one theme.
+pub const ICON_SMALL: f32 = 14.0;
+pub const ICON: f32 = 16.0;
+pub const ICON_OUTCOME: f32 = 18.0;
+pub const ICON_LOGO: f32 = 20.0;
+pub const ICON_EMPTY: f32 = 40.0;
+pub const SELECTION_MARK: f32 = 20.0;
+pub const SELECTION_DOT_RADIUS: f32 = 4.0;
+pub const KEY_BADGE_PADDING: i8 = 6;
+
+pub const WINDOW: [f32; 2] = [1100.0, 800.0];
+pub const WINDOW_MIN: [f32; 2] = [520.0, 400.0];
+pub const PAGE_WIDTH: f32 = 960.0;
+pub const WIDE_LAYOUT: f32 = 720.0;
+pub const SIDEBAR: f32 = 260.0;
+pub const SIDEBAR_MIN: f32 = 200.0;
+pub const HISTORY_HEADER: f32 = 36.0;
+pub const DIALOG_WIDTH: f32 = 420.0;
+pub const SETTINGS_WIDTH: f32 = 440.0;
+pub const PORT_FIELD: f32 = 96.0;
+pub const DAYS_FIELD: f32 = 56.0;
+pub const FOOTER_BUTTON_MIN: Vec2 = vec2(112.0, 0.0);
+pub const STEP_MIN: Vec2 = vec2(32.0, 28.0);
+pub const BODY_MIN_HEIGHT: f32 = 120.0;
+pub const PREVIEW_MAX_HEIGHT: f32 = 420.0;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
-    /// Behind the page.
     pub bg: Color32,
-    /// Top bar, footer and sidebar.
     pub panel: Color32,
-    /// Cards, inputs, dialogs.
     pub surface: Color32,
-    /// Preview and code blocks.
     pub sunken: Color32,
-    /// A hovered surface.
     pub hover: Color32,
-    /// A pressed surface.
     pub press: Color32,
     pub border: Color32,
     pub border_strong: Color32,
@@ -53,7 +66,6 @@ pub struct Palette {
     pub text_strong: Color32,
     pub muted: Color32,
     pub accent: Color32,
-    /// Text and icons on an accent fill.
     pub on_accent: Color32,
     pub success: Color32,
     pub warn: Color32,
@@ -61,7 +73,6 @@ pub struct Palette {
     pub on_danger: Color32,
 }
 
-/// OpenBridge "dusk": neutral greys with the light dusk blue as accent.
 pub const DARK: Palette = Palette {
     bg: Color32::from_rgb(0x14, 0x14, 0x14),
     panel: Color32::from_rgb(0x1A, 0x1A, 0x1A),
@@ -78,12 +89,10 @@ pub const DARK: Palette = Palette {
     on_accent: Color32::from_rgb(0x19, 0x25, 0x34),
     success: Color32::from_rgb(0x84, 0xBD, 0x7A),
     warn: Color32::from_rgb(0xFA, 0x7D, 0x00),
-    // Darker than OpenBridge's alarm red so white labels keep 4.5:1 at rest, hovered and pressed.
     danger: Color32::from_rgb(0x98, 0x2B, 0x27),
     on_danger: Color32::WHITE,
 };
 
-/// OpenBridge "day": near-white surfaces with the deep navy as accent.
 pub const LIGHT: Palette = Palette {
     bg: Color32::from_rgb(0xF0, 0xF0, 0xF0),
     panel: Color32::from_rgb(0xF7, 0xF7, 0xF7),
@@ -99,10 +108,7 @@ pub const LIGHT: Palette = Palette {
     accent: Color32::from_rgb(0x18, 0x3A, 0x61),
     on_accent: Color32::from_rgb(0xE6, 0xF0, 0xFD),
     success: Color32::from_rgb(0x18, 0x81, 0x00),
-    // OpenBridge's warning orange (#F58402) is too light for text; this keeps 4.5:1 on `bg` and
-    // under `on_accent` chip labels.
     warn: Color32::from_rgb(0xAE, 0x50, 0x00),
-    // Darker than OpenBridge's alarm red so white labels keep 4.5:1 at rest, hovered and pressed.
     danger: Color32::from_rgb(0xAA, 0x00, 0x0E),
     on_danger: Color32::WHITE,
 };
@@ -111,54 +117,41 @@ pub fn palette(dark: bool) -> &'static Palette {
     if dark { &DARK } else { &LIGHT }
 }
 
-/// The palette of the theme `ui` is painted in.
 pub fn of(ui: &egui::Ui) -> &'static Palette {
     palette(ui.visuals().dark_mode)
 }
 
-/// A hovered fill: brighter.
 pub fn hovered(color: Color32) -> Color32 {
     color.gamma_multiply(1.4)
 }
 
-/// A pressed fill: darker. Scales only the color channels; `gamma_multiply` would also make it
-/// translucent, which turns it lighter on a light background.
+/// Scales only the color channels; `gamma_multiply` would also make the fill translucent, which
+/// turns it lighter on a light background.
 pub fn pressed(color: Color32) -> Color32 {
     let [r, g, b, a] = color.to_array();
     let f = |c: u8| (c as f32 * 0.7).round() as u8;
     Color32::from_rgba_premultiplied(f(r), f(g), f(b), a)
 }
 
-/// A translucent tint of `color` over any background, e.g. for selected cards.
 pub fn tint(color: Color32, amount: f32) -> Color32 {
     color.gamma_multiply(amount)
 }
 
-/// The Noto Sans SemiBold family, for titles and labels that need weight. egui's `strong()` only
-/// changes the color.
+/// egui's `strong()` only changes the color.
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(SEMIBOLD.into()))
 }
 
 const SEMIBOLD: &str = "noto-sans-semibold";
 
-// ---- Button classes -----------------------------------------------------------------------
-
-/// The main action of a view: accent fill.
 pub const PRIMARY: &str = "primary";
-/// A destructive confirmation: danger fill.
 pub const DANGER: &str = "danger";
-/// A quiet action: no frame until hovered.
 pub const GHOST: &str = "ghost";
-/// A step bar pill; combine with [`STEP_CURRENT`] or [`STEP_DONE`].
 pub const STEP: &str = "step";
 pub const STEP_CURRENT: &str = "step-current";
 pub const STEP_DONE: &str = "step-done";
-/// A full-width, left-aligned sidebar entry; selection via `Button::selected`.
 pub const NAV: &str = "nav";
 
-/// Computes the style of every button: classed buttons get the bespoke look, all others egui's
-/// default look on top of the tokenized visuals.
 struct ButtonTheme;
 
 impl StyleProvider<ButtonStyle> for ButtonTheme {
@@ -168,7 +161,6 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
         let state = args.state;
         let selected = args.classes.has_class(&egui::Button::CLASS_SELECTED);
 
-        // (fill, text, border) in the inactive state; hover and press shift the fill.
         let (fill, text, border) = if args.has_class(PRIMARY) {
             (p.accent, p.on_accent, None)
         } else if args.has_class(DANGER) {
@@ -204,7 +196,7 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
             WidgetState::Active => (pressed(fill), text),
             WidgetState::Inactive | WidgetState::Noninteractive => (fill, text),
         };
-        let border = border.map_or(Stroke::NONE, |c| Stroke::new(1.0, c));
+        let border = border.map_or(Stroke::NONE, |c| Stroke::new(BORDER, c));
 
         let layout = &mut style.atom_layout;
         layout.frame = Frame::new()
@@ -230,9 +222,6 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
     }
 }
 
-// ---- Installation -------------------------------------------------------------------------
-
-/// Installs fonts, both themes, the button theme and the SVG loader.
 pub fn install(ctx: &egui::Context) {
     egui_extras::install_image_loaders(ctx);
     install_fonts(ctx);
@@ -242,8 +231,6 @@ pub fn install(ctx: &egui::Context) {
 }
 
 fn install_fonts(ctx: &egui::Context) {
-    // Noto Sans goes first in the proportional family; egui's defaults and the system font
-    // provider (color emoji) stay behind it as fallbacks.
     ctx.add_font(FontInsert::new(
         "noto-sans",
         FontData::from_static(include_bytes!("../../assets/fonts/NotoSans-Regular.ttf")),
@@ -260,17 +247,13 @@ fn install_fonts(ctx: &egui::Context) {
                 family: FontFamily::Name(SEMIBOLD.into()),
                 priority: FontPriority::Highest,
             },
-            // Bold Markdown and headings in question bodies (see vendor/egui_commonmark_backend).
             InsertFontFamily {
-                family: FontFamily::Name(MARKDOWN_BOLD.into()),
+                family: FontFamily::Name(BOLD_FAMILY.into()),
                 priority: FontPriority::Highest,
             },
         ],
     ));
 }
-
-/// The family the patched egui_commonmark_backend uses for bold text (`BOLD_FAMILY` there).
-const MARKDOWN_BOLD: &str = "bold";
 
 fn apply(style: &mut Style, p: &Palette) {
     for (text_style, font) in [
@@ -285,7 +268,7 @@ fn apply(style: &mut Style, p: &Palette) {
 
     let spacing = &mut style.spacing;
     spacing.item_spacing = egui::vec2(SPACE_S, SPACE_S);
-    spacing.button_padding = egui::vec2(SPACE_M, SPACE_XS + 2.0);
+    spacing.button_padding = egui::vec2(SPACE_M, SPACE_XS + SPACE_XXS);
     spacing.interact_size.y = 32.0;
     spacing.window_margin = Margin::same(SPACE_L as i8);
     spacing.menu_margin = Margin::same(SPACE_S as i8);
@@ -304,9 +287,9 @@ fn apply(style: &mut Style, p: &Palette) {
     v.error_fg_color = p.danger;
     v.weak_text_color = Some(p.muted);
     v.selection.bg_fill = tint(p.accent, 0.25);
-    v.selection.stroke = Stroke::new(1.0, p.accent);
+    v.selection.stroke = Stroke::new(BORDER, p.accent);
     v.text_cursor.stroke = Stroke::new(2.0, p.accent);
-    v.window_stroke = Stroke::new(1.0, p.border);
+    v.window_stroke = Stroke::new(BORDER, p.border);
     v.window_corner_radius = CornerRadius::same(RADIUS_LG);
     v.menu_corner_radius = CornerRadius::same(RADIUS);
     let shadow_alpha = if v.dark_mode { 110 } else { 28 };
@@ -326,19 +309,19 @@ fn apply(style: &mut Style, p: &Palette) {
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = p.panel;
     w.noninteractive.weak_bg_fill = p.panel;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+    w.noninteractive.bg_stroke = Stroke::new(BORDER, p.border);
+    w.noninteractive.fg_stroke = Stroke::new(BORDER, p.text);
     w.inactive.bg_fill = p.surface;
     w.inactive.weak_bg_fill = p.surface;
-    w.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    w.inactive.fg_stroke = Stroke::new(1.0, p.text);
+    w.inactive.bg_stroke = Stroke::new(BORDER, p.border);
+    w.inactive.fg_stroke = Stroke::new(BORDER, p.text);
     w.hovered.bg_fill = p.hover;
     w.hovered.weak_bg_fill = p.hover;
-    w.hovered.bg_stroke = Stroke::new(1.0, p.border_strong);
+    w.hovered.bg_stroke = Stroke::new(BORDER, p.border_strong);
     w.hovered.fg_stroke = Stroke::new(1.5, p.text_strong);
     w.active.bg_fill = p.press;
     w.active.weak_bg_fill = p.press;
-    w.active.bg_stroke = Stroke::new(1.0, p.accent);
+    w.active.bg_stroke = Stroke::new(BORDER, p.accent);
     w.active.fg_stroke = Stroke::new(2.0, p.text_strong);
     w.open = w.hovered;
     for state in [
@@ -353,14 +336,11 @@ fn apply(style: &mut Style, p: &Palette) {
     }
 }
 
-// ---- Shared pieces ------------------------------------------------------------------------
-
-/// A small rounded label, e.g. a header or "Recommended".
 pub fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) {
     Frame::new()
         .fill(bg)
         .corner_radius(RADIUS)
-        .inner_margin(Margin::symmetric(SPACE_S as i8, 2))
+        .inner_margin(Margin::symmetric(SPACE_S as i8, SPACE_XXS as i8))
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new(text)
@@ -370,13 +350,11 @@ pub fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) {
         });
 }
 
-/// A neutral chip for headers.
 pub fn neutral_chip(ui: &mut egui::Ui, text: &str) {
     let p = of(ui);
     chip(ui, text, p.text, p.press);
 }
 
-/// An accent chip, e.g. "Recommended".
 pub fn accent_chip(ui: &mut egui::Ui, text: &str) {
     let p = of(ui);
     let fg = if ui.visuals().dark_mode {
@@ -391,8 +369,6 @@ pub fn accent_chip(ui: &mut egui::Ui, text: &str) {
 mod tests {
     use super::*;
 
-    /// `**bold**` in a Markdown body is set in the SemiBold face, not just a brighter color;
-    /// plain text and inline code keep their fonts.
     #[test]
     fn bold_markdown_uses_the_bold_face() {
         let ctx = egui::Context::default();
@@ -438,12 +414,11 @@ mod tests {
                 .map(|(_, family)| family.clone())
                 .unwrap_or_else(|| panic!("{word:?} not rendered; got {families:?}"))
         };
-        assert_eq!(family_of("strong"), FontFamily::Name(MARKDOWN_BOLD.into()));
+        assert_eq!(family_of("strong"), FontFamily::Name(BOLD_FAMILY.into()));
         assert_eq!(family_of("plain"), FontFamily::Proportional);
         assert_eq!(family_of("code"), FontFamily::Monospace);
     }
 
-    /// Every button class lays out and paints in both themes, switching between frames.
     #[test]
     fn button_classes_render_in_both_themes() {
         let ctx = egui::Context::default();
@@ -474,6 +449,35 @@ mod tests {
             });
             // No renderer consumes the font atlas uploads here.
             output.textures_delta.clear();
+        }
+    }
+
+    /// WCAG 2 contrast ratio of two opaque colors.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let luminance = |c: Color32| {
+            let [r, g, b, _] = egui::Rgba::from(c).to_array();
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn labels_on_danger_and_warn_text_are_readable() {
+        const READABLE: f32 = 4.5;
+        for p in [DARK, LIGHT] {
+            for fill in [p.danger, hovered(p.danger), pressed(p.danger)] {
+                assert!(contrast(p.on_danger, fill) >= READABLE, "{fill:?}");
+            }
+            assert!(contrast(p.warn, p.bg) >= READABLE);
+            assert!(contrast(p.on_accent, p.warn) >= READABLE);
+        }
+    }
+
+    #[test]
+    fn a_pressed_fill_stays_opaque() {
+        for color in [LIGHT.accent, LIGHT.danger, DARK.accent, DARK.danger] {
+            assert_eq!(pressed(color).a(), u8::MAX);
         }
     }
 }

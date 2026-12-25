@@ -1,5 +1,3 @@
-//! The headless Question Desk shared by the integration tests: a real server on an
-//! ephemeral port plus the `desk`, optionally on a data dir.
 #![allow(dead_code)]
 
 pub use std::{sync::Arc, time::Duration};
@@ -42,8 +40,6 @@ pub async fn start_with(settings: ServerSettings) -> Harness {
     serve(Desk::default(), settings).await
 }
 
-/// A desk storing its rounds in `data_dir`. A "restart" is dropping the harness (after
-/// [`Desk::close`], as on quit) and starting a new one on the same dir.
 pub async fn start_in(data_dir: &std::path::Path) -> Harness {
     serve(Desk::with_store(Store::new(data_dir)), fast_settings()).await
 }
@@ -61,7 +57,6 @@ pub async fn serve(desk: Desk, settings: ServerSettings) -> Harness {
     Harness { desk, server }
 }
 
-/// An Agent: records the Heartbeats it receives.
 #[derive(Clone, Default)]
 pub struct Agent {
     pub client_info: Option<Implementation>,
@@ -113,13 +108,11 @@ impl Harness {
             .expect("agent connects")
     }
 
-    /// Waits until the desk shows an open round with this Ticket, and selects it.
     pub async fn select(&self, ticket: &str) {
         let round = self.appeared(ticket).await;
         self.desk.select(&round.id);
     }
 
-    /// Waits until no Agent call is attached to the open round with this Ticket any more.
     pub async fn disconnected(&self, ticket: &str) {
         for _ in 0..200 {
             if !self.appeared(ticket).await.connected {
@@ -130,7 +123,6 @@ impl Harness {
         panic!("round {ticket} stayed connected");
     }
 
-    /// Waits until the desk shows an open round with this Ticket.
     pub async fn appeared(&self, ticket: &str) -> RoundSummary {
         for _ in 0..200 {
             if let Some(round) = self
@@ -192,7 +184,6 @@ pub fn db_round(ticket: &str) -> Value {
     })
 }
 
-/// An Agent whose `clientInfo` has this name and optional title.
 pub fn agent_named(name: &str, title: Option<&str>) -> Agent {
     let mut info = Implementation::new(name, "1.0");
     if let Some(title) = title {

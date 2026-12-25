@@ -1,5 +1,3 @@
-//! The Question Desk app: MCP server on a background runtime, window on the main thread.
-
 use question_desk::{config, desk::Desk, housekeeping, server::ServerControl, ui};
 
 fn main() -> eframe::Result {
@@ -16,13 +14,11 @@ fn main() -> eframe::Result {
         .init();
 
     let config = config::load();
-    // An unreadable config still stores rounds where they were by default.
-    let storage = config.clone().unwrap_or_default().storage();
+    let storage = config::storage_of(&config);
     if storage.persistence && storage.data_dir.is_none() {
         log::warn!("no home directory: question rounds are kept in memory only");
     }
     let desk = Desk::new(storage);
-    // Prunes now and hourly, re-reading the config each time.
     if let Some(path) = config::path() {
         housekeeping::spawn_hourly(desk.clone(), path);
     }

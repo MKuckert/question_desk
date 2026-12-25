@@ -1,14 +1,9 @@
-//! Delivery releases a Ticket; asking for a Delivered result again is a Re-delivery
-//! Request the user decides on (ADR 0007).
-
 mod common;
 
 use common::*;
 use question_desk::desk::RedeliveryView;
 use serde_json::json;
 
-/// Asks `round`, has the user pick the first Option and submit, and returns the result
-/// the Agent received: the round is Delivered.
 async fn delivered(h: &Harness, round: serde_json::Value) -> rmcp::model::CallToolResult {
     let ticket = round["ticket"].as_str().unwrap().to_owned();
     let agent = h.agent().await;
@@ -44,7 +39,7 @@ async fn a_delivered_ticket_with_different_questions_opens_a_new_round() {
     let agent = h.agent().await;
     let ask = tokio::spawn(async move { call(&agent, "ask_user_question", other).await });
     let round = h.appeared("db-1").await;
-    assert_ne!(round.id, "db-1");
+    assert_ne!(round.id, "db-1".into());
     h.desk.select(&round.id);
     assert_eq!(
         h.desk.current().unwrap().questions[0].question,
@@ -153,7 +148,6 @@ async fn a_result_nobody_received_is_picked_up_without_asking() {
         json!("answered")
     );
     assert!(h.desk.redeliveries().is_empty());
-    // Now it is Delivered: the next Pickup asks the user.
     let agent = h.agent().await;
     let _again =
         tokio::spawn(
@@ -179,7 +173,6 @@ async fn delivery_survives_a_restart() {
     requested(&h).await;
 }
 
-/// One `wait_for_answers` call that ends `pending` after the short pickup wait.
 async fn poll(
     agent: &rmcp::service::RunningService<rmcp::RoleClient, Agent>,
 ) -> rmcp::model::CallToolResult {
@@ -197,7 +190,6 @@ async fn a_decision_reaches_a_listed_agent_between_two_polls() {
         json!("pending")
     );
 
-    // No call waits while the user decides.
     let request = requested(&h).await;
     h.desk.deliver_again(&request.id);
     assert!(h.desk.redeliveries().is_empty());

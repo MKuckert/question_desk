@@ -1,5 +1,3 @@
-//! The filter over open rounds and History, on the `desk` read model.
-
 mod common;
 
 use common::*;
@@ -22,8 +20,6 @@ fn cache_round() -> serde_json::Value {
     })
 }
 
-/// One finished round ("db-1", noted "tiny footprint") in History and one open round
-/// ("cache-7f3", drafted "zstd") from another Agent Session.
 async fn two_rounds() -> Harness {
     let h = start().await;
     let agent = h.agent().await;
@@ -42,7 +38,6 @@ async fn two_rounds() -> Harness {
     h
 }
 
-/// Tickets of the rounds the desk shows with this filter: open ones, then History.
 fn shown(h: &Harness, filter: &str) -> Vec<String> {
     h.desk.set_filter(filter);
     let open = h
@@ -60,17 +55,17 @@ async fn every_searchable_field_matches_case_insensitively() {
     let h = two_rounds().await;
     for (filter, expected) in [
         ("", vec!["cache-7f3", "db-1"]),
-        ("storage", vec!["db-1"]),        // title
-        ("CODEX", vec!["cache-7f3"]),     // Agent Session
-        ("webshop", vec!["cache-7f3"]),   // Agent Session source
-        ("7f3", vec!["cache-7f3"]),       // Ticket
-        ("which database", vec!["db-1"]), // question text
-        ("other", vec!["db-1"]),          // header
-        ("eviction", vec!["cache-7f3"]),  // body
-        ("memcached", vec!["cache-7f3"]), // Option label
-        ("relational", vec!["db-1"]),     // Option description
-        ("footprint", vec!["db-1"]),      // Note of a finished round
-        ("zstd", vec!["cache-7f3"]),      // draft Note of an open round
+        ("storage", vec!["db-1"]),
+        ("CODEX", vec!["cache-7f3"]),
+        ("webshop", vec!["cache-7f3"]),
+        ("7f3", vec!["cache-7f3"]),
+        ("which database", vec!["db-1"]),
+        ("other", vec!["db-1"]),
+        ("eviction", vec!["cache-7f3"]),
+        ("memcached", vec!["cache-7f3"]),
+        ("relational", vec!["db-1"]),
+        ("footprint", vec!["db-1"]),
+        ("zstd", vec!["cache-7f3"]),
         ("nothing like this", vec![]),
     ] {
         assert_eq!(shown(&h, filter), expected, "filter {filter:?}");
@@ -102,7 +97,6 @@ async fn the_opened_round_marks_the_hits() {
         question_desk::search::highlights("Viel ÄRGER", &terms),
         vec![5..9]
     );
-    // A final sigma lowercases to `ς` in context, as the filter matches it.
     let terms = question_desk::search::terms("ΟΣ");
     assert_eq!(
         question_desk::search::highlights("ΛΟΓΟΣ ΟΣ", &terms),

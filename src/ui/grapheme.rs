@@ -1,6 +1,6 @@
 //! Grapheme-aware editing for egui's `TextEdit`.
 //!
-//! egui 0.37 deletes and moves by `char` (Unicode scalar), so Backspace takes a ZWJ family
+//! egui 0.38 deletes and moves by `char` (Unicode scalar), so Backspace takes a ZWJ family
 //! apart person by person and a flag falls back to its regional indicator letters.
 //! [`GraphemeText`] deletes whole grapheme clusters, and [`snap_cursor`] keeps the cursor
 //! off positions inside a cluster (arrow keys, clicks).
@@ -12,7 +12,6 @@ use eframe::egui::{
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation as _;
 
-/// A `String` that egui's `TextEdit` edits grapheme by grapheme on Backspace/Delete.
 pub struct GraphemeText<'a>(pub &'a mut String);
 
 impl TextBuffer for GraphemeText<'_> {
@@ -47,8 +46,6 @@ impl TextBuffer for GraphemeText<'_> {
     }
 }
 
-/// Show `edit` (built over a [`GraphemeText`]) and move a cursor that ended up inside a
-/// grapheme cluster to the cluster's edge: backwards after ArrowLeft, forwards otherwise.
 pub fn show(ui: &mut egui::Ui, edit: egui::TextEdit<'_>) -> egui::Response {
     let moving_left = ui.input(|i| i.key_pressed(egui::Key::ArrowLeft));
     let mut output = edit.show(ui);
@@ -87,7 +84,6 @@ pub fn snap_cursor(text: &str, range: CCursorRange, backwards: bool) -> CCursorR
     }
 }
 
-/// Char indices where grapheme clusters start, plus the end of the text.
 fn boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
     let mut chars = 0;
     text.graphemes(true)
@@ -156,7 +152,7 @@ mod tests {
 
     #[test]
     fn cursor_inside_cluster_snaps_to_its_edges() {
-        let text = "a👨‍👩‍👧b"; // family = chars 1..6
+        let text = "a👨‍👩‍👧b";
         let inside = CCursorRange::one(CCursor::new(CharIndex(3)));
         assert_eq!(snap_cursor(text, inside, false).primary.index, CharIndex(6));
         assert_eq!(snap_cursor(text, inside, true).primary.index, CharIndex(1));

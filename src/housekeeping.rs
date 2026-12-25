@@ -17,7 +17,6 @@ pub fn run(desk: &Desk, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs [`run`] now and then hourly, on a thread of its own.
 pub fn spawn_hourly(desk: Desk, path: std::path::PathBuf) {
     std::thread::Builder::new()
         .name("housekeeping".into())

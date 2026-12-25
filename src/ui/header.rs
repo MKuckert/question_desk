@@ -1,37 +1,20 @@
-//! How the header's round details fit the width left of the header buttons.
-//!
-//! The buttons on the right always get their space. The details on the left give way in a fixed
-//! order until they fit: the times go first, then the "Agent disconnected" text (its icon and
-//! tooltip stay), then the "Question Desk" wordmark; then the session and the round title are
-//! shortened with "…", the session first; then the session goes, and the title takes what is
-//! left. Widths include the spacing after each item.
-
-/// Below this header width, the buttons on the right take less room too (see `top_bar_actions`).
 pub const COMPACT_BELOW: f32 = 720.0;
 
-/// The session and title keep at least this much before the next step applies.
 const MIN_SESSION: f32 = 80.0;
 const MIN_TITLE: f32 = 120.0;
-/// Below this, a shortened title would be little more than "…", so it is left out.
 const MIN_VISIBLE: f32 = 40.0;
 
-/// The natural widths of the header's round details.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Widths {
-    /// Always shown: the sidebar toggle, the logo and the "/" separator.
-    pub fixed: f32,
+    pub separator: f32,
     pub wordmark: f32,
     pub session: f32,
-    /// `0.0` for a round without a title.
     pub title: f32,
     pub times: f32,
-    /// The warning icon, always shown while the Agent is disconnected; else `0.0`.
     pub warning_icon: f32,
-    /// The "Agent disconnected" text; `0.0` while connected.
     pub warning_text: f32,
 }
 
-/// What the header shows; `session` and `title` are the widths they may take.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Plan {
     pub wordmark: bool,
@@ -41,7 +24,32 @@ pub struct Plan {
     pub warning_text: bool,
 }
 
-pub fn plan(available: f32, w: Widths) -> Plan {
+impl Widths {
+    fn with_gaps(self, gap: f32) -> Self {
+        let spaced = |width: f32| if width > 0.0 { width + gap } else { 0.0 };
+        Self {
+            separator: spaced(self.separator),
+            wordmark: spaced(self.wordmark),
+            session: spaced(self.session),
+            title: spaced(self.title),
+            times: spaced(self.times),
+            warning_icon: spaced(self.warning_icon),
+            warning_text: spaced(self.warning_text),
+        }
+    }
+}
+
+pub fn plan(available: f32, gap: f32, widths: Widths) -> Plan {
+    let plan = plan_with_gaps(available + gap, widths.with_gaps(gap));
+    let without_gap = |width: f32| width - gap;
+    Plan {
+        session: plan.session.map(without_gap),
+        title: plan.title.map(without_gap),
+        ..plan
+    }
+}
+
+fn plan_with_gaps(available: f32, w: Widths) -> Plan {
     let title = (w.title > 0.0).then_some(w.title);
     let mut plan = Plan {
         wordmark: true,
@@ -53,7 +61,7 @@ pub fn plan(available: f32, w: Widths) -> Plan {
     let names = w.session + w.title;
     let rest = |plan: &Plan| {
         available
-            - w.fixed
+            - w.separator
             - w.warning_icon
             - if plan.wordmark { w.wordmark } else { 0.0 }
             - if plan.times { w.times } else { 0.0 }
@@ -79,7 +87,6 @@ pub fn plan(available: f32, w: Widths) -> Plan {
         return plan;
     }
 
-    // Shorten the session, then the title, each down to its minimum.
     let session = (rest - w.title).clamp(MIN_SESSION.min(w.session), w.session);
     if session + w.title <= rest {
         plan.session = Some(session);
@@ -92,7 +99,6 @@ pub fn plan(available: f32, w: Widths) -> Plan {
         return plan;
     }
 
-    // Without the session, the title takes what is left.
     plan.session = None;
     plan.title = plan
         .title
@@ -106,7 +112,7 @@ mod tests {
     use super::*;
 
     const W: Widths = Widths {
-        fixed: 80.0,
+        separator: 80.0,
         wordmark: 110.0,
         session: 300.0,
         title: 260.0,
@@ -116,12 +122,11 @@ mod tests {
     };
 
     fn total(w: Widths) -> f32 {
-        w.fixed + w.wordmark + w.session + w.title + w.times + w.warning_icon + w.warning_text
+        w.separator + w.wordmark + w.session + w.title + w.times + w.warning_icon + w.warning_text
     }
 
-    /// The width the plan's items take.
     fn used(p: Plan, w: Widths) -> f32 {
-        w.fixed
+        w.separator
             + w.warning_icon
             + if p.wordmark { w.wordmark } else { 0.0 }
             + if p.times { w.times } else { 0.0 }
@@ -132,7 +137,7 @@ mod tests {
 
     #[test]
     fn everything_shows_when_it_fits() {
-        let p = plan(total(W), W);
+        let p = plan(total(W), 0.0, W);
         assert_eq!(
             p,
             Plan {
@@ -147,36 +152,36 @@ mod tests {
 
     #[test]
     fn details_give_way_in_order() {
-        let p = plan(total(W) - 1.0, W);
+        let p = plan(total(W) - 1.0, 0.0, W);
         assert!(!p.times && p.warning_text && p.wordmark);
 
-        let p = plan(total(W) - W.times - 1.0, W);
+        let p = plan(total(W) - W.times - 1.0, 0.0, W);
         assert!(!p.times && !p.warning_text && p.wordmark);
 
-        let p = plan(total(W) - W.times - W.warning_text - 1.0, W);
+        let p = plan(total(W) - W.times - W.warning_text - 1.0, 0.0, W);
         assert!(!p.wordmark && p.session == Some(300.0) && p.title == Some(260.0));
     }
 
     #[test]
     fn the_session_shortens_before_the_title() {
-        let names_only = W.fixed + W.warning_icon;
-        let p = plan(names_only + 500.0, W);
+        let names_only = W.separator + W.warning_icon;
+        let p = plan(names_only + 500.0, 0.0, W);
         assert_eq!((p.session, p.title), (Some(240.0), Some(260.0)));
 
-        let p = plan(names_only + 300.0, W);
+        let p = plan(names_only + 300.0, 0.0, W);
         assert_eq!((p.session, p.title), (Some(MIN_SESSION), Some(220.0)));
     }
 
     #[test]
     fn the_session_goes_when_both_are_at_their_minimum() {
-        let names_only = W.fixed + W.warning_icon;
-        let p = plan(names_only + MIN_SESSION + MIN_TITLE - 1.0, W);
+        let names_only = W.separator + W.warning_icon;
+        let p = plan(names_only + MIN_SESSION + MIN_TITLE - 1.0, 0.0, W);
         assert_eq!(
             (p.session, p.title),
             (None, Some(MIN_SESSION + MIN_TITLE - 1.0))
         );
 
-        let p = plan(names_only + MIN_VISIBLE - 1.0, W);
+        let p = plan(names_only + MIN_VISIBLE - 1.0, 0.0, W);
         assert_eq!((p.session, p.title), (None, None));
     }
 
@@ -197,8 +202,8 @@ mod tests {
                     ..W
                 },
             ] {
-                let p = plan(available, w);
-                let floor = w.fixed + w.warning_icon;
+                let p = plan(available, 0.0, w);
+                let floor = w.separator + w.warning_icon;
                 assert!(
                     used(p, w) <= available.max(floor) + 0.01,
                     "{available}: {p:?} takes {}",
@@ -206,5 +211,14 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn gaps_go_between_the_items_but_not_after_the_last() {
+        let everything = total(W) + 6.0 * 8.0;
+        let p = plan(everything, 8.0, W);
+        assert!(p.times);
+        assert_eq!((p.session, p.title), (Some(W.session), Some(W.title)));
+        assert!(!plan(everything - 1.0, 8.0, W).times);
     }
 }

@@ -1,13 +1,3 @@
-//! Interactive demo client: sends realistic Question Rounds to a running Question Desk and
-//! prints each result exactly as the Agent receives it.
-//!
-//! ```sh
-//! cargo run --bin demo-client                 # pick rounds from a menu
-//! cargo run --bin demo-client -- grilling     # send one round
-//! cargo run --bin demo-client -- all          # send every round at once, from different sources
-//! cargo run --bin demo-client -- --pickup db-choice-1a2b   # poll wait_for_answers
-//! ```
-
 use std::{
     io::{BufRead, Write},
     time::{SystemTime, UNIX_EPOCH},
@@ -203,7 +193,6 @@ async fn call(
     }
 }
 
-/// Prints the whole result at once, so concurrent rounds do not interleave.
 fn print_result(ticket: &str, result: &CallToolResult) {
     let error = if result.is_error == Some(true) {
         " (isError)"
@@ -234,9 +223,6 @@ fn suffix() -> String {
         .map_or(0, |d| d.subsec_nanos());
     format!("{:04x}", nanos & 0xffff)
 }
-
-// ---------------------------------------------------------------------------------------
-// Sample rounds: (name, source, arguments without ticket/source)
 
 type Round = fn() -> Value;
 

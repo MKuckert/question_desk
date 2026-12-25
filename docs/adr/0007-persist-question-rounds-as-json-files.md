@@ -1,6 +1,6 @@
 # 7. Persist Question Rounds as one JSON file per round, with Delivery-based Ticket release
 
-Status: accepted (2026-11-23). Revises the consequences of ADR 0003.
+Status: accepted (2026-11-23), corrected (2026-12-25): when a second instance takes the store, and when closing asks. Revises the consequences of ADR 0003.
 
 ## Context
 
@@ -17,7 +17,7 @@ The server cannot know whether an Agent *saw* a result: Claude Code backgrounds 
 - Writes are atomic (temp file + rename). Files are `0600`, the directory `0700`.
 - Files are written on round open, on Submit/Cancel and on Delivery. Drafts are written about a second after the first unsaved edit, so at most about once a second while the user keeps editing, and on quit. Unlike a debounce that waits for a pause, this also stores a long stretch of typing if the app crashes during it, and one small write a second costs nothing.
 - All files are loaded at startup, and the load time is logged.
-- One store per OS user, used by one app instance at a time: the app holds an OS file lock on `<data_dir>/question-desk.lock` (released on quit or crash). A failed port bind does not stop a second instance, so a second instance finds the lock taken, keeps its rounds in memory only and tells the user; it takes the store once the first one quits.
+- One store per OS user, used by one app instance at a time: the app holds an OS file lock on `<data_dir>/question-desk.lock` (released on quit or crash). A failed port bind does not stop a second instance, so a second instance finds the lock taken, keeps its rounds in memory only and tells the user. It tries the lock only at startup, so it keeps running without the store even after the first one quits; restarting it then takes the store.
 
 **Format evolution.** Each file carries a `version`; older versions are migrated in memory on load. Unparseable files and files from a newer version are skipped in place with a warning. They are never modified or pruned.
 
@@ -41,6 +41,7 @@ After a restart, restored open rounds have no attached call and show as disconne
 ## Consequences
 
 - Rounds, drafts and undelivered results survive quit and crash; History becomes possible (search, per-round export, delete).
+- Closing the window with open rounds does not ask while they are stored, because they are back at the next start. It asks if rounds are kept in memory only, where closing cancels them, and if the latest changes could not be written.
 - Answers now rest on disk. Owner-only permissions, retention, delete/clear-all and the persistence switch are the privacy controls; there is no encryption at rest.
 - Results are delivered at most once without asking. A resumed Agent session that lost its result needs one confirmation click.
 - The glossary gains *History*, *Delivered*, *Awaiting Pickup*, *Re-delivery Request*. Ticket and Pickup are revised.
