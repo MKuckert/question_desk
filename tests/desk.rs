@@ -545,10 +545,10 @@ async fn the_user_switches_between_rounds_without_losing_input() {
     h.desk.toggle_option(1);
     h.desk.next();
     h.desk.set_note("Später 🙂");
-    h.desk.select("second");
+    h.desk.select(&"second".into());
     assert!(!h.appeared("second").await.new);
     h.desk.toggle_option(0);
-    h.desk.select("first");
+    h.desk.select(&"first".into());
 
     let view = h.desk.current().unwrap();
     assert_eq!(view.step, Step::Question(1));

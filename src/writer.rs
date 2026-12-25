@@ -5,9 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::store::{Store, StoreLock, StoredRound};
+use crate::store::{RoundId, Store, StoreLock, StoredRound};
 
-const TICK: Duration = Duration::from_millis(250);
+pub(crate) const TICK: Duration = Duration::from_millis(250);
 
 const RETRY_DELAY: Duration = Duration::from_secs(5);
 
@@ -17,7 +17,7 @@ pub(crate) struct Writer {
 }
 
 enum Job {
-    Change(String, Change),
+    Change(RoundId, Change),
     Flush(mpsc::Sender<usize>),
 }
 
@@ -49,7 +49,7 @@ impl Writer {
         self.send(Job::Change(round.id.clone(), Some(Box::new(round))));
     }
 
-    pub(crate) fn remove(&self, id: String) {
+    pub(crate) fn remove(&self, id: RoundId) {
         self.send(Job::Change(id, None));
     }
 
@@ -69,7 +69,7 @@ impl Writer {
 type Change = Option<Box<StoredRound>>;
 
 fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
-    let mut failed: HashMap<String, Change> = HashMap::new();
+    let mut failed: HashMap<RoundId, Change> = HashMap::new();
     let mut failed_at = Instant::now();
     let mut next_tick = Instant::now() + TICK;
     loop {
@@ -99,17 +99,17 @@ fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
     }
 }
 
-fn retry(store: &Store, failed: &mut HashMap<String, Change>) {
+fn retry(store: &Store, failed: &mut HashMap<RoundId, Change>) {
     failed.retain(|id, change| !apply(store, id, change));
 }
 
-fn apply(store: &Store, id: &str, change: &Change) -> bool {
+fn apply(store: &Store, id: &RoundId, change: &Change) -> bool {
     let (result, action) = match change {
         Some(round) => (store.save(round), "save"),
         None => (store.remove(id), "delete"),
     };
     if let Err(e) = &result {
-        log::error!("cannot {action} question round {id:?}, trying again later: {e}");
+        log::error!("cannot {action} question round {id}, trying again later: {e}");
     }
     result.is_ok()
 }

@@ -14,7 +14,7 @@ use serde_json::json;
 fn stored(ticket: &str, finished_days_ago: Option<i64>) -> StoredRound {
     let days_ago = |d: i64| jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * d);
     StoredRound {
-        id: ticket.to_owned(),
+        id: ticket.into(),
         ticket: ticket.to_owned(),
         session: "Agent".to_owned(),
         title: None,
@@ -138,7 +138,7 @@ async fn deleting_an_open_round_cancels_it_first() {
     h.select("db-1").await;
     h.desk.toggle_option(0);
 
-    h.desk.delete("db-1");
+    h.desk.delete(&"db-1".into());
     let result = ask.await.unwrap();
     assert_eq!(
         result.structured_content.unwrap()["status"],
@@ -199,7 +199,7 @@ async fn a_delete_answers_a_pending_redelivery_request_with_a_decline() {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    h.desk.delete("db-1");
+    h.desk.delete(&"db-1".into());
     assert_eq!(again.await.unwrap().is_error, Some(true));
 }
 
@@ -208,10 +208,10 @@ async fn loading_at_startup_rewrites_no_file() {
     let data = tempfile::tempdir().unwrap();
     let store = Store::new(data.path());
     store.save(&stored("old", Some(1))).unwrap();
-    let pretty = std::fs::read_to_string(store.path_of("old")).unwrap();
+    let pretty = std::fs::read_to_string(store.path_of(&"old".into())).unwrap();
     let value: serde_json::Value = serde_json::from_str(&pretty).unwrap();
     let compact = serde_json::to_string(&value).unwrap();
-    std::fs::write(store.path_of("old"), &compact).unwrap();
+    std::fs::write(store.path_of(&"old".into()), &compact).unwrap();
 
     let desk = question_desk::desk::Desk::new(StorageSettings {
         persistence: true,
@@ -224,7 +224,7 @@ async fn loading_at_startup_rewrites_no_file() {
     h.desk.flush();
     assert_eq!(history(&h), ["old"]);
     assert_eq!(
-        std::fs::read_to_string(store.path_of("old")).unwrap(),
+        std::fs::read_to_string(store.path_of(&"old".into())).unwrap(),
         compact
     );
 }
@@ -263,7 +263,7 @@ async fn with_persistence_off_nothing_is_read_or_written() {
     let _ask =
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
-    h.desk.delete("db-1");
+    h.desk.delete(&"db-1".into());
     h.desk.flush();
     assert_eq!(
         files(data.path()),
@@ -276,7 +276,7 @@ async fn a_new_round_never_overwrites_a_skipped_file() {
     let data = tempfile::tempdir().unwrap();
     let store = Store::new(data.path());
     std::fs::create_dir_all(store.rounds_dir()).unwrap();
-    std::fs::write(store.path_of("db-1"), "{").unwrap();
+    std::fs::write(store.path_of(&"db-1".into()), "{").unwrap();
     let h = start_in(data.path()).await;
 
     let agent = h.agent().await;
@@ -285,8 +285,11 @@ async fn a_new_round_never_overwrites_a_skipped_file() {
     h.select("db-1").await;
     h.desk.flush();
     assert_eq!(files(data.path()), ["db-1.json", "db-1@2.json"]);
-    assert_eq!(std::fs::read_to_string(store.path_of("db-1")).unwrap(), "{");
-    assert_eq!(h.desk.current().unwrap().id, "db-1@2");
+    assert_eq!(
+        std::fs::read_to_string(store.path_of(&"db-1".into())).unwrap(),
+        "{"
+    );
+    assert_eq!(h.desk.current().unwrap().id, "db-1@2".into());
 }
 
 #[tokio::test]

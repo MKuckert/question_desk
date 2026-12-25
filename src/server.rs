@@ -196,6 +196,13 @@ async fn guard(
     next.run(request).await
 }
 
+fn client_of(context: &RequestContext<RoleServer>) -> Option<Client> {
+    context.meta.client_info().map(|c| Client {
+        name: c.name,
+        title: c.title,
+    })
+}
+
 #[derive(Clone)]
 struct Handler {
     desk: Desk,
@@ -274,10 +281,7 @@ impl Handler {
         };
         // Only the per-request `_meta` identifies the client; in stateless mode the peer
         // info is a placeholder (ADR 0001).
-        let client = context.meta.client_info().map(|c| Client {
-            name: c.name,
-            title: c.title,
-        });
+        let client = client_of(&context);
         let mut attachment = match self.desk.ask(input, client) {
             Ok(attachment) => attachment,
             Err(e) => return tool_error(e),
@@ -297,10 +301,7 @@ impl Handler {
             Ok(input) => input,
             Err(e) => return tool_error(e),
         };
-        let client = context.meta.client_info().map(|c| Client {
-            name: c.name,
-            title: c.title,
-        });
+        let client = client_of(&context);
         let Some(mut attachment) = self.desk.pickup(&input.ticket, client) else {
             return tool_error(format!(
                 "unknown ticket {:?}: the Question Desk has no question round with this ticket",

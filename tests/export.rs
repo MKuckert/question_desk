@@ -52,7 +52,7 @@ fn storage_round(status: Status) -> StoredRound {
     );
     features.multi_select = true;
     StoredRound {
-        id: "db-1".to_owned(),
+        id: "db-1".into(),
         ticket: "db-1".to_owned(),
         session: "Claude Code · repo".to_owned(),
         title: Some("Storage".to_owned()),
@@ -225,10 +225,11 @@ async fn the_json_export_is_the_stored_file() {
     ask.await.unwrap();
 
     h.desk.flush();
-    let exported = h.desk.export_json("db-1").unwrap();
     let stored = std::fs::read_to_string(dir.path().join("rounds/db-1.json")).unwrap();
-    assert_eq!(exported, stored);
-    assert_eq!(store::to_json(&h.desk.export("db-1").unwrap()), stored);
+    assert_eq!(
+        store::to_json(&h.desk.export(&"db-1".into()).unwrap()),
+        stored
+    );
 }
 
 #[test]

@@ -39,7 +39,7 @@ async fn a_delivered_ticket_with_different_questions_opens_a_new_round() {
     let agent = h.agent().await;
     let ask = tokio::spawn(async move { call(&agent, "ask_user_question", other).await });
     let round = h.appeared("db-1").await;
-    assert_ne!(round.id, "db-1");
+    assert_ne!(round.id, "db-1".into());
     h.desk.select(&round.id);
     assert_eq!(
         h.desk.current().unwrap().questions[0].question,

@@ -39,7 +39,7 @@ async fn open_rounds_and_their_drafts_survive_a_restart() {
             .unwrap()
             .as_millis()
     );
-    h.desk.select("db-1");
+    h.desk.select(&"db-1".into());
     let round = h.desk.current().unwrap();
     assert_eq!(round.step, Step::Question(1));
     assert_eq!(round.questions[1].note, "Keep it simple");
@@ -86,7 +86,7 @@ async fn a_restored_open_round_is_answered_through_a_reattached_call() {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    h.desk.select("db-1");
+    h.desk.select(&"db-1".into());
     h.desk.toggle_option(0);
     h.desk.submit();
     let result = ask.await.unwrap();

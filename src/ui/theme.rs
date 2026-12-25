@@ -6,6 +6,7 @@ use eframe::egui::{
     theme::{DefaultStyle, StyleProvider},
     widget_style::{ButtonStyle, StyleArgs, WidgetState},
 };
+use egui_commonmark_backend::misc::BOLD_FAMILY;
 
 pub const RADIUS: u8 = 4;
 pub const RADIUS_LG: u8 = 8;
@@ -217,14 +218,12 @@ fn install_fonts(ctx: &egui::Context) {
                 priority: FontPriority::Highest,
             },
             InsertFontFamily {
-                family: FontFamily::Name(MARKDOWN_BOLD.into()),
+                family: FontFamily::Name(BOLD_FAMILY.into()),
                 priority: FontPriority::Highest,
             },
         ],
     ));
 }
-
-const MARKDOWN_BOLD: &str = "bold";
 
 fn apply(style: &mut Style, p: &Palette) {
     for (text_style, font) in [
@@ -385,7 +384,7 @@ mod tests {
                 .map(|(_, family)| family.clone())
                 .unwrap_or_else(|| panic!("{word:?} not rendered; got {families:?}"))
         };
-        assert_eq!(family_of("strong"), FontFamily::Name(MARKDOWN_BOLD.into()));
+        assert_eq!(family_of("strong"), FontFamily::Name(BOLD_FAMILY.into()));
         assert_eq!(family_of("plain"), FontFamily::Proportional);
         assert_eq!(family_of("code"), FontFamily::Monospace);
     }
@@ -420,6 +419,28 @@ mod tests {
             });
             // No renderer consumes the font atlas uploads here.
             output.textures_delta.clear();
+        }
+    }
+
+    /// WCAG 2 contrast ratio of two opaque colors.
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let luminance = |c: Color32| {
+            let [r, g, b, _] = egui::Rgba::from(c).to_array();
+            0.2126 * r + 0.7152 * g + 0.0722 * b
+        };
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn labels_on_danger_and_warn_text_are_readable() {
+        const READABLE: f32 = 4.5;
+        for p in [DARK, LIGHT] {
+            for fill in [p.danger, hovered(p.danger), pressed(p.danger)] {
+                assert!(contrast(p.on_danger, fill) >= READABLE, "{fill:?}");
+            }
+            assert!(contrast(p.warn, p.bg) >= READABLE);
+            assert!(contrast(p.on_accent, p.warn) >= READABLE);
         }
     }
 }

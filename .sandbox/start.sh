@@ -29,6 +29,7 @@ SANDBOX_DIR="$(resolve_script_dir)"
 WORKSPACE="$(dirname "$SANDBOX_DIR")"
 PROFILE_JSON="$SANDBOX_DIR/profile.json"
 PROFILE_TEMPLATE="$SANDBOX_DIR/profile.template.json"
+tpl_ver="unknown"
 
 if ! command -v nono >/dev/null 2>&1; then
     echo "$SELF: 'nono' sandbox is not installed or not in PATH." >&2

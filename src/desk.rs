@@ -6,7 +6,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, TryLockError},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -16,7 +16,7 @@ use crate::{
     format::{Outcome, QuestionResult, RoundResult},
     schema::{AskInput, Question},
     search,
-    store::{self, DraftAnswer, Store, StoredRound},
+    store::{DraftAnswer, RoundId, Store, StoredRound},
     writer::Writer,
 };
 
@@ -45,14 +45,14 @@ pub enum DeskEvent {
 #[derive(Default)]
 struct State {
     rounds: Vec<Round>,
-    selected: Option<String>,
+    selected: Option<RoundId>,
     persist: Option<Persist>,
     unavailable: Option<StorageUnavailable>,
     filter: Vec<String>,
 }
 
 struct Round {
-    id: String,
+    id: RoundId,
     ticket: String,
     session: String,
     title: Option<String>,
@@ -60,7 +60,7 @@ struct Round {
     answers: Vec<Draft>,
     step: Step,
     result: watch::Sender<Option<RoundResult>>,
-    attached: Arc<()>,
+    calls: WaitingCalls,
     opened_at: SystemTime,
     finished_at: Option<SystemTime>,
     delivered_at: Option<SystemTime>,
@@ -89,7 +89,7 @@ pub struct SessionView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundSummary {
-    pub id: String,
+    pub id: RoundId,
     pub ticket: String,
     pub title: Option<String>,
     pub connected: bool,
@@ -101,7 +101,7 @@ pub struct RoundSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundView {
-    pub id: String,
+    pub id: RoundId,
     pub ticket: String,
     pub session: String,
     pub title: Option<String>,
@@ -125,7 +125,7 @@ pub struct FinishedView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
-    pub id: String,
+    pub id: RoundId,
     pub ticket: String,
     pub title: Option<String>,
     pub session: String,
@@ -185,15 +185,34 @@ pub enum QuestionState {
 pub struct Attachment {
     ticket: String,
     wait: Wait,
-    attached: Option<Arc<()>>,
+    call: Option<WaitingCall>,
     desk: Desk,
     title: Option<String>,
     questions: Vec<String>,
 }
 
+#[derive(Default)]
+struct WaitingCalls(Arc<()>);
+
+struct WaitingCall(Arc<()>);
+
+impl WaitingCalls {
+    fn join(&self) -> WaitingCall {
+        WaitingCall(self.0.clone())
+    }
+
+    fn any(&self) -> bool {
+        Arc::strong_count(&self.0) > 1
+    }
+
+    fn includes(&self, call: &WaitingCall) -> bool {
+        Arc::ptr_eq(&self.0, &call.0)
+    }
+}
+
 impl Drop for Attachment {
     fn drop(&mut self) {
-        self.attached.take();
+        self.call.take();
         self.desk.notify(DeskEvent::Changed);
     }
 }
@@ -231,8 +250,8 @@ impl Attachment {
                         .await
                         .map_err(|_| "the user deleted the question round".to_owned())?,
                 );
-                let attached = self.attached.as_ref().expect("a result call is attached");
-                if let Some(result) = self.desk.hand_over(attached, result) {
+                let call = self.call.as_ref().expect("a result call is waiting");
+                if let Some(result) = self.desk.hand_over(call, result) {
                     return Ok(result);
                 }
             },
@@ -326,7 +345,7 @@ pub struct StorageUnavailable {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RedeliveryView {
-    pub id: String,
+    pub id: RoundId,
     pub ticket: String,
     /// The round's title, else its first question.
     pub title: String,
@@ -366,8 +385,10 @@ impl Desk {
         let loaded = store.load();
         let weak = Arc::downgrade(&desk.state);
         let (writer, thread) = Writer::spawn(store.clone(), store_lock, move || {
-            if let Some(state) = weak.upgrade() {
-                lock(&state).write_drafts(DRAFT_DELAY);
+            if let Some(state) = weak.upgrade()
+                && let Some(mut state) = lock_if_free(&state)
+            {
+                state.write_drafts(DRAFT_DELAY);
             }
         });
         let mut state = desk.lock();
@@ -422,8 +443,8 @@ impl Desk {
     }
 
     /// An open round is cancelled first, so its Agent receives `cancelled`.
-    pub fn delete(&self, id: &str) {
-        self.delete_where(|r| r.id == id);
+    pub fn delete(&self, id: &RoundId) {
+        self.delete_where(|r| &r.id == id);
     }
 
     pub fn delete_session(&self, label: &str) {
@@ -507,15 +528,11 @@ impl Desk {
 
     fn hand_over(
         &self,
-        attached: &Arc<()>,
+        call: &WaitingCall,
         receiver: &watch::Receiver<Option<RoundResult>>,
     ) -> Option<RoundResult> {
         let mut state = self.lock();
-        let Some(i) = state
-            .rounds
-            .iter()
-            .position(|r| Arc::ptr_eq(&r.attached, attached))
-        else {
+        let Some(i) = state.rounds.iter().position(|r| r.calls.includes(call)) else {
             return receiver.borrow().clone();
         };
         let result = state.rounds[i].result.borrow().clone()?;
@@ -586,7 +603,7 @@ impl Desk {
             questions: input.questions,
             step: Step::Question(0),
             result,
-            attached: Arc::new(()),
+            calls: WaitingCalls::default(),
             opened_at: SystemTime::now(),
             finished_at: None,
             delivered_at: None,
@@ -644,18 +661,18 @@ impl Desk {
     }
 
     /// Answers the round's Re-delivery Request: its waiting calls get the old result.
-    pub fn deliver_again(&self, id: &str) {
+    pub fn deliver_again(&self, id: &RoundId) {
         self.decide_redelivery(id, true);
     }
 
     /// Answers the round's Re-delivery Request: its waiting calls get an error.
-    pub fn decline_redelivery(&self, id: &str) {
+    pub fn decline_redelivery(&self, id: &RoundId) {
         self.decide_redelivery(id, false);
     }
 
-    fn decide_redelivery(&self, id: &str, deliver: bool) {
+    fn decide_redelivery(&self, id: &RoundId, deliver: bool) {
         let mut state = self.lock();
-        let Some(round) = state.rounds.iter_mut().find(|r| r.id == id) else {
+        let Some(round) = state.rounds.iter_mut().find(|r| &r.id == id) else {
             return;
         };
         let Some(request) = &mut round.redelivery else {
@@ -745,18 +762,13 @@ impl Desk {
     }
 
     /// The round with this id as it is (or would be) stored, drafts included.
-    pub fn export(&self, id: &str) -> Option<StoredRound> {
+    pub fn export(&self, id: &RoundId) -> Option<StoredRound> {
         let state = self.lock();
         state
             .rounds
             .iter()
-            .find(|r| r.id == id)
+            .find(|r| &r.id == id)
             .map(Round::to_stored)
-    }
-
-    /// The JSON export of a round: the contents of its file in the store.
-    pub fn export_json(&self, id: &str) -> Option<String> {
-        self.export(id).map(|round| store::to_json(&round))
     }
 
     pub fn current(&self) -> Option<RoundView> {
@@ -827,11 +839,11 @@ impl Desk {
         })
     }
 
-    pub fn select(&self, id: &str) {
+    pub fn select(&self, id: &RoundId) {
         let mut state = self.lock();
-        if let Some(round) = state.rounds.iter_mut().find(|r| r.id == id) {
+        if let Some(round) = state.rounds.iter_mut().find(|r| &r.id == id) {
             round.seen = true;
-            state.selected = Some(id.to_owned());
+            state.selected = Some(id.clone());
         }
     }
 
@@ -1056,7 +1068,7 @@ impl State {
         let attachment = Attachment {
             ticket: round.ticket.clone(),
             wait: Wait::Redelivery { decision, result },
-            attached: None,
+            call: None,
             desk: desk.clone(),
             title: round.title.clone(),
             questions: round.questions.iter().map(|q| q.question.clone()).collect(),
@@ -1064,18 +1076,13 @@ impl State {
         (attachment, event)
     }
 
-    /// Ids are compared ignoring case: on case-insensitive file systems (macOS, Windows)
-    /// `db-1` and `DB-1` share a file, and the writer may not have created it yet.
-    fn new_id(&self, ticket: &str) -> String {
-        let taken = |id: &str| {
-            self.rounds.iter().any(|r| r.id.eq_ignore_ascii_case(id))
+    fn new_id(&self, ticket: &str) -> RoundId {
+        let taken = |id: &RoundId| {
+            self.rounds.iter().any(|r| r.id.may_share_file(id))
                 || self.persist.as_ref().is_some_and(|p| p.store.exists(id))
         };
-        if !taken(ticket) {
-            return ticket.to_owned();
-        }
-        (2..)
-            .map(|n| format!("{ticket}@{n}"))
+        std::iter::once(RoundId::first(ticket))
+            .chain((2..).map(|n| RoundId::reused(ticket, n)))
             .find(|id| !taken(id))
             .expect("some suffix is free")
     }
@@ -1099,6 +1106,14 @@ impl State {
         for i in due {
             self.save(i);
         }
+    }
+}
+
+fn lock_if_free(state: &Mutex<State>) -> Option<MutexGuard<'_, State>> {
+    match state.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::WouldBlock) => None,
+        Err(TryLockError::Poisoned(_)) => panic!("desk state is never poisoned"),
     }
 }
 
@@ -1164,11 +1179,7 @@ impl Round {
                 Step::Question(i) => Some(i),
                 Step::Review => None,
             },
-            status: match self.outcome() {
-                None => store::Status::Open,
-                Some(Outcome::Submitted) => store::Status::Answered,
-                Some(Outcome::Cancelled) => store::Status::Cancelled,
-            },
+            status: self.outcome().into(),
             opened_at: timestamp(self.opened_at),
             finished_at: self.finished_at.map(timestamp),
             delivered_at: self.delivered_at.map(timestamp),
@@ -1211,7 +1222,7 @@ impl Round {
             answers,
             step,
             result: watch::channel(None).0,
-            attached: Arc::new(()),
+            calls: WaitingCalls::default(),
             opened_at: system_time(stored.opened_at),
             finished_at: stored.finished_at.map(system_time),
             delivered_at: stored.delivered_at.map(system_time),
@@ -1219,12 +1230,7 @@ impl Round {
             dirty_since: None,
             redelivery: None,
         };
-        let outcome = match stored.status {
-            store::Status::Open => None,
-            store::Status::Answered => Some(Outcome::Submitted),
-            store::Status::Cancelled => Some(Outcome::Cancelled),
-        };
-        if let Some(outcome) = outcome {
+        if let Some(outcome) = stored.status.outcome() {
             let result = round.result_for(outcome);
             round.result.send_replace(Some(result));
             round.finished_at.get_or_insert(round.opened_at);
@@ -1233,7 +1239,7 @@ impl Round {
     }
 
     fn connected(&self) -> bool {
-        Arc::strong_count(&self.attached) > 1
+        self.calls.any()
     }
 
     fn answered_count(&self) -> usize {
@@ -1248,7 +1254,7 @@ impl Round {
         Attachment {
             ticket: self.ticket.clone(),
             wait: Wait::Result(self.result.subscribe()),
-            attached: Some(self.attached.clone()),
+            call: Some(self.calls.join()),
             desk: desk.clone(),
             title: self.title.clone(),
             questions: self.questions.iter().map(|q| q.question.clone()).collect(),
@@ -1274,23 +1280,12 @@ impl Round {
 }
 
 fn question_result(question: &Question, draft: &Draft) -> QuestionResult {
-    let note = draft.note.trim();
-    let note = (!note.is_empty()).then(|| note.to_owned());
-    let (answer, note) = if draft.selected.is_empty() {
-        (note, None)
-    } else {
-        let labels: Vec<&str> = draft
-            .selected
-            .iter()
-            .map(|&i| question.options[i].label.as_str())
-            .collect();
-        (Some(labels.join(", ")), note)
-    };
-    QuestionResult {
-        question: question.question.clone(),
-        answer,
-        note,
-    }
+    let selected: Vec<&str> = draft
+        .selected
+        .iter()
+        .map(|&i| question.options[i].label.as_str())
+        .collect();
+    QuestionResult::new(&question.question, &selected, &draft.note)
 }
 
 const UNKNOWN_CLIENT: &str = "Unknown client";
@@ -1334,7 +1329,8 @@ mod tests {
             .unwrap();
             drop(desk.ask(input, None).unwrap());
         }
-        let ids: Vec<String> = desk.lock().rounds.iter().map(|r| r.id.clone()).collect();
+        let state = desk.lock();
+        let ids: Vec<&str> = state.rounds.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["db-1", "DB-1@2"]);
     }
 
@@ -1362,5 +1358,20 @@ mod tests {
         let late = desk.pickup("db-1", Some(client("codex"))).unwrap();
         assert_eq!(desk.redeliveries().len(), 1, "asked again");
         assert!(late.is_redelivery());
+    }
+
+    #[test]
+    fn a_flush_under_the_state_lock_does_not_deadlock() {
+        let dir = tempfile::tempdir().unwrap();
+        let desk = Desk::with_store(Store::new(dir.path()));
+        let state = desk.lock();
+        let writer = state.persist.as_ref().unwrap().writer.clone();
+        std::thread::sleep(crate::writer::TICK * 2);
+
+        let (done, flushed) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(writer.flush()));
+        let failed = flushed.recv_timeout(Duration::from_secs(5));
+        drop(state);
+        assert_eq!(failed, Ok(0));
     }
 }

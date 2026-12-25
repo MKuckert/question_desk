@@ -11,15 +11,51 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::schema::Question;
+use crate::{format::Outcome, schema::Question};
 
 pub const VERSION: u64 = 1;
+
+/// Unique among all rounds, unlike a Ticket, and the round's file name without `.json`: the
+/// Ticket, plus `@<n>` for later rounds that reuse it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RoundId(String);
+
+impl RoundId {
+    pub fn first(ticket: &str) -> Self {
+        Self(ticket.to_owned())
+    }
+
+    pub fn reused(ticket: &str, n: usize) -> Self {
+        Self(format!("{ticket}@{n}"))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Case-insensitive file systems (macOS, Windows) give `db-1` and `DB-1` one file.
+    pub fn may_share_file(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(&other.0)
+    }
+}
+
+impl From<&str> for RoundId {
+    fn from(id: &str) -> Self {
+        Self(id.to_owned())
+    }
+}
+
+impl std::fmt::Display for RoundId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoredRound {
-    /// The file name without `.json`: the Ticket, plus `@<n>` for later rounds that reuse it.
-    pub id: String,
+    pub id: RoundId,
     pub ticket: String,
     pub session: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -55,6 +91,26 @@ pub enum Status {
     Open,
     Answered,
     Cancelled,
+}
+
+impl Status {
+    pub fn outcome(self) -> Option<Outcome> {
+        match self {
+            Status::Open => None,
+            Status::Answered => Some(Outcome::Submitted),
+            Status::Cancelled => Some(Outcome::Cancelled),
+        }
+    }
+}
+
+impl From<Option<Outcome>> for Status {
+    fn from(outcome: Option<Outcome>) -> Self {
+        match outcome {
+            None => Status::Open,
+            Some(Outcome::Submitted) => Status::Answered,
+            Some(Outcome::Cancelled) => Status::Cancelled,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -182,12 +238,12 @@ impl Store {
         self.data_dir.join("rounds")
     }
 
-    pub fn path_of(&self, id: &str) -> PathBuf {
+    pub fn path_of(&self, id: &RoundId) -> PathBuf {
         self.rounds_dir().join(format!("{id}.json"))
     }
 
     /// Whether a file (readable or not) already uses this id.
-    pub fn exists(&self, id: &str) -> bool {
+    pub fn exists(&self, id: &RoundId) -> bool {
         self.path_of(id).exists()
     }
 
@@ -230,12 +286,12 @@ impl Store {
                 .map_err(|e| LoadError::Unreadable(e.to_string()))
                 .and_then(|text| from_json(&text))
                 .and_then(|round| {
-                    if path.file_stem().is_some_and(|s| *s == *round.id) {
+                    if path.file_stem().is_some_and(|s| *s == *round.id.as_str()) {
                         Ok(round)
                     } else {
                         Err(LoadError::Unreadable(format!(
                             "its id {:?} does not match the file name",
-                            round.id
+                            round.id.as_str()
                         )))
                     }
                 });
@@ -271,12 +327,12 @@ impl Store {
 
     /// Removes the file of `id`, and a temp file a failed save may have left; missing
     /// files are fine.
-    pub fn remove(&self, id: &str) -> io::Result<()> {
+    pub fn remove(&self, id: &RoundId) -> io::Result<()> {
         let temp = remove_if_exists(&self.temp_path_of(id));
         remove_if_exists(&self.path_of(id)).and(temp)
     }
 
-    fn temp_path_of(&self, id: &str) -> PathBuf {
+    fn temp_path_of(&self, id: &RoundId) -> PathBuf {
         self.rounds_dir().join(format!(".{id}.json.tmp"))
     }
 }

@@ -1,13 +1,14 @@
+mod dialogs;
 mod grapheme;
 mod header;
 mod icons;
 #[cfg(target_os = "macos")]
 mod macos_text_input;
+mod settings;
 mod theme;
 mod time;
 
 use std::{
-    net::IpAddr,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -22,16 +23,19 @@ use eframe::egui::{
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 
 use crate::{
-    config::{self, Config},
+    config::Config,
     desk::{
         Desk, DeskEvent, FinishedView, HistoryEntry, OptionView, QuestionState, QuestionView,
         RedeliveryView, RoundSummary, RoundView, SessionView, Step, StorageSettings,
     },
     format::Outcome,
-    server::{DEFAULT_HOST, DEFAULT_PORT, ServerControl},
+    server::ServerControl,
+    store::RoundId,
 };
+use dialogs::Dialog;
 use grapheme::GraphemeText;
 use icons::{button_icon, icon};
+use settings::SettingsForm;
 use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS};
 
 const ZOOM_KEY: &str = "zoom_factor";
@@ -122,7 +126,7 @@ pub fn run(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HoveredOption {
-    ticket: String,
+    round: RoundId,
     question: usize,
     option: usize,
 }
@@ -131,18 +135,6 @@ struct HoveredOption {
 enum NoteFocus {
     Enter,
     Leave,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Dialog {
-    Cancel,
-    SubmitUnanswered,
-    Close,
-    CloseUnsaved(usize),
-    DeleteRound(String),
-    DeleteSession(String),
-    ClearHistory,
-    SavePruning(u32),
 }
 
 struct App {
@@ -157,7 +149,7 @@ struct App {
     history_open: bool,
     history_header_height: f32,
     filter: String,
-    export: Option<String>,
+    export: Option<RoundId>,
     notice: Option<String>,
     dialog: Option<Dialog>,
     settings: Option<SettingsForm>,
@@ -276,7 +268,7 @@ impl App {
         }
     }
 
-    fn export_round(&mut self, id: &str) {
+    fn export_round(&mut self, id: &RoundId) {
         let Some(round) = self.desk.export(id) else {
             return;
         };
@@ -304,28 +296,6 @@ impl App {
                 path.display()
             ));
         }
-    }
-
-    fn notice_dialog(&mut self, ctx: &egui::Context) {
-        let Some(notice) = &self.notice else { return };
-        let style = ctx.global_style();
-        let frame = Frame::window(&style).inner_margin(theme::SPACE_L + theme::SPACE_S);
-        let mut close = false;
-        let modal = egui::Modal::new(egui::Id::unique("notice"))
-            .frame(frame)
-            .show(ctx, |ui| {
-                ui.set_max_width(420.0);
-                ui.label(notice.as_str());
-                ui.add_space(SPACE_L);
-                close = ui.button("OK").clicked() || ui.input(|i| i.key_pressed(Key::Enter));
-            });
-        if close || modal.should_close() {
-            self.notice = None;
-        }
-    }
-
-    fn modal_open(&self) -> bool {
-        self.dialog.is_some() || self.settings.is_some() || self.notice.is_some()
     }
 
     fn request_attention(&mut self, ctx: &egui::Context) {
@@ -431,7 +401,6 @@ impl App {
 
     fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
         let p = theme::of(ui);
-        let start = ui.available_width();
         let (toggle, tip) = if self.sidebar_open {
             (icons::PANEL_CLOSE, "Hide open rounds")
         } else {
@@ -463,7 +432,6 @@ impl App {
                 .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
                 .size()
                 .x
-                + gap
         };
         let body = FontId::proportional(theme::TEXT_BODY);
         let semibold = theme::semibold(theme::TEXT_BODY);
@@ -478,7 +446,7 @@ impl App {
         let disconnected = !round.connected && round.finished.is_none();
         const WARNING: &str = "Agent disconnected";
         let widths = header::Widths {
-            fixed: start - ui.available_width() + width(ui, "/", body.clone()),
+            separator: width(ui, "/", body.clone()),
             wordmark: width(ui, "Question Desk", semibold.clone()),
             session: width(ui, &round.session, body.clone()),
             title: round
@@ -486,14 +454,14 @@ impl App {
                 .as_deref()
                 .map_or(0.0, |t| width(ui, t, semibold.clone())),
             times: width(ui, &times, FontId::proportional(theme::TEXT_SMALL)),
-            warning_icon: if disconnected { 16.0 + gap } else { 0.0 },
+            warning_icon: if disconnected { 16.0 } else { 0.0 },
             warning_text: if disconnected {
                 width(ui, WARNING, body.clone())
             } else {
                 0.0
             },
         };
-        let plan = header::plan(start + gap, widths);
+        let plan = header::plan(ui.available_width(), gap, widths);
 
         if plan.wordmark {
             ui.label(wordmark);
@@ -502,17 +470,13 @@ impl App {
             ui.label(RichText::new("/").color(p.border_strong));
         }
         if let Some(budget) = plan.session {
-            truncated_label(
-                ui,
-                RichText::new(&round.session).color(p.muted),
-                budget - gap,
-            );
+            truncated_label(ui, RichText::new(&round.session).color(p.muted), budget);
         }
         if let (Some(title), Some(budget)) = (&round.title, plan.title) {
             truncated_label(
                 ui,
                 RichText::new(title).font(semibold).color(p.text),
-                budget - gap,
+                budget,
             );
         }
         if plan.times {
@@ -625,7 +589,7 @@ impl App {
         self.desk.set_filter(&self.filter);
     }
 
-    fn round_menu(&mut self, response: &egui::Response, id: &str, session: &str) {
+    fn round_menu(&mut self, response: &egui::Response, id: &RoundId, session: &str) {
         response.context_menu(|ui| {
             if ui.button("Export round…").clicked() {
                 self.export = Some(id.to_owned());
@@ -819,7 +783,7 @@ impl App {
         self.step_bar(ui, round);
         ui.add_space(SPACE_L);
         ScrollArea::vertical()
-            .id_salt(("page", &round.ticket, index))
+            .id_salt(("page", &round.id, index))
             .show(ui, |ui| {
                 ui.label(marked(
                     ui,
@@ -831,7 +795,7 @@ impl App {
                 if let Some(body) = &question.body {
                     card_frame(p.surface, Stroke::new(1.0, p.border)).show(ui, |ui| {
                         ScrollArea::vertical()
-                            .id_salt(("body", &round.ticket, index))
+                            .id_salt(("body", &round.id, index))
                             .max_height((ui.ctx().content_rect().height() * 0.35).max(120.0))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -891,7 +855,7 @@ impl App {
         let hovered = self
             .hovered_option
             .as_ref()
-            .filter(|h| h.ticket == round.ticket && h.question == index)
+            .filter(|h| h.round == round.id && h.question == index)
             .and_then(|h| question.options.get(h.option))
             .and_then(|o| o.preview.clone());
         hovered.or_else(|| {
@@ -921,10 +885,10 @@ impl App {
             }
             ui.add_space(SPACE_XS);
         }
-        let on_this_question = |h: &HoveredOption| h.ticket == round.ticket && h.question == index;
+        let on_this_question = |h: &HoveredOption| h.round == round.id && h.question == index;
         if hovered.is_some() || self.hovered_option.as_ref().is_some_and(on_this_question) {
             self.hovered_option = hovered.map(|option| HoveredOption {
-                ticket: round.ticket.clone(),
+                round: round.id.clone(),
                 question: index,
                 option,
             });
@@ -953,7 +917,7 @@ impl App {
         let mut note = question.note.clone();
         let mut buffer = GraphemeText(&mut note);
         let edit = TextEdit::multiline(&mut buffer)
-            .id(note_id(&round.ticket, index))
+            .id(note_id(&round.id, index))
             .hint_text(hint)
             .desired_rows(3)
             .margin(Margin::same(SPACE_M as i8))
@@ -1104,7 +1068,7 @@ impl App {
         }
         ui.add_space(SPACE_S);
         ScrollArea::vertical()
-            .id_salt(("review", &round.ticket))
+            .id_salt(("review", &round.id))
             .show(ui, |ui| {
                 for (i, question) in round.questions.iter().enumerate() {
                     let answered = question.answer.is_some();
@@ -1177,7 +1141,7 @@ impl App {
             return;
         }
         let note_focused = match round.step {
-            Step::Question(i) => ctx.memory(|m| m.has_focus(note_id(&round.ticket, i))),
+            Step::Question(i) => ctx.memory(|m| m.has_focus(note_id(&round.id, i))),
             Step::Review => false,
         };
         let back = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Enter);
@@ -1199,7 +1163,7 @@ impl App {
             }
             return;
         };
-        let note = note_id(&round.ticket, index);
+        let note = note_id(&round.id, index);
         match self.note_focus.take() {
             Some(NoteFocus::Enter) => ctx.memory_mut(|m| m.request_focus(note)),
             Some(NoteFocus::Leave) => ctx.memory_mut(|m| m.surrender_focus(note)),
@@ -1251,7 +1215,7 @@ impl App {
         let Step::Question(index) = round.step else {
             return;
         };
-        let note_focused = ctx.memory(|m| m.has_focus(note_id(&round.ticket, index)));
+        let note_focused = ctx.memory(|m| m.has_focus(note_id(&round.id, index)));
         let (key, focus) = if note_focused {
             (Key::Escape, NoteFocus::Leave)
         } else {
@@ -1262,451 +1226,6 @@ impl App {
             raw_input.events.retain(|e| !is_key(e));
             self.note_focus = Some(focus);
         }
-    }
-
-    fn dialogs(&mut self, ctx: &egui::Context, round: Option<&RoundView>) {
-        let Some(dialog) = self.dialog.clone() else {
-            return;
-        };
-        let (title, text, confirm) = match &dialog {
-            Dialog::Cancel => (
-                "Cancel this round?".to_owned(),
-                "The Agent receives the answers you gave so far, marked as cancelled.".to_owned(),
-                "Cancel round",
-            ),
-            Dialog::SubmitUnanswered => (
-                "Submit with unanswered questions?".to_owned(),
-                format!(
-                    "{} question(s) have no answer. The Agent is told which ones.",
-                    round.map_or(0, |r| r.unanswered().len())
-                ),
-                "Submit anyway",
-            ),
-            Dialog::CloseUnsaved(failed) => (
-                "Quit without saving?".to_owned(),
-                format!(
-                    "The latest changes to {failed} round(s) could not be written to disk, \
-                     e.g. because it is full; they are lost when you quit. Free up space \
-                     and close again to retry."
-                ),
-                "Quit anyway",
-            ),
-            Dialog::Close => (
-                "Close the Question Desk?".to_owned(),
-                "All open rounds are cancelled; their Agents receive the answers given so far."
-                    .to_owned(),
-                "Cancel rounds and quit",
-            ),
-            Dialog::DeleteRound(id) => {
-                let round = self.desk.export(id);
-                let name = round
-                    .as_ref()
-                    .and_then(|r| r.title.clone())
-                    .map_or_else(|| "The round".to_owned(), |t| format!("“{t}”"));
-                let open = round.is_some_and(|r| r.status == crate::store::Status::Open);
-                (
-                    "Delete this round?".to_owned(),
-                    format!(
-                        "{name} is removed from this list and from disk.{}",
-                        if open {
-                            " It is still open: its Agent receives it as cancelled."
-                        } else {
-                            ""
-                        }
-                    ),
-                    "Delete round",
-                )
-            }
-            Dialog::DeleteSession(label) => (
-                "Delete this Agent Session?".to_owned(),
-                format!(
-                    "All rounds of “{label}”, open and finished, are removed from this list \
-                     and from disk. Open ones are cancelled first."
-                ),
-                "Delete all its rounds",
-            ),
-            Dialog::ClearHistory => (
-                "Clear all History?".to_owned(),
-                format!(
-                    "All {} finished round(s) are removed from this list and from disk. Open \
-                     rounds stay.",
-                    self.desk.finished_count()
-                ),
-                "Clear History",
-            ),
-            Dialog::SavePruning(days) => {
-                let count = self.desk.prunable(*days);
-                (
-                    format!("Delete {count} finished round(s)?"),
-                    format!(
-                        "They finished more than {days} day(s) ago, so the new retention \
-                         removes them from History and from disk when the settings are saved. \
-                         This cannot be undone."
-                    ),
-                    "Delete",
-                )
-            }
-        };
-        let dismiss = match &dialog {
-            Dialog::Cancel | Dialog::SubmitUnanswered | Dialog::Close => "Keep answering",
-            Dialog::CloseUnsaved(_) => "Keep open",
-            _ => "Cancel",
-        };
-        let mut decision = None;
-        let confirm_class = match dialog {
-            Dialog::SubmitUnanswered => theme::PRIMARY,
-            _ => theme::DANGER,
-        };
-        let style = ctx.global_style();
-        let frame = Frame::window(&style).inner_margin(theme::SPACE_L + theme::SPACE_S);
-        let modal = egui::Modal::new(egui::Id::unique("dialog"))
-            .frame(frame)
-            .show(ctx, |ui| {
-                ui.set_max_width(420.0);
-                ui.heading(title);
-                ui.add_space(SPACE_XS);
-                ui.label(RichText::new(text).color(theme::of(ui).muted));
-                ui.add_space(SPACE_L);
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(egui::Button::new(confirm).with_class(confirm_class))
-                        .clicked()
-                    {
-                        decision = Some(true);
-                    }
-                    if ui.button(dismiss).clicked() {
-                        decision = Some(false);
-                    }
-                });
-                if dialog == Dialog::SubmitUnanswered && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    decision = Some(true);
-                }
-            });
-        if modal.should_close() && decision.is_none() {
-            decision = Some(false);
-        }
-        match decision {
-            Some(true) => {
-                self.dialog = None;
-                match dialog {
-                    Dialog::Cancel => self.desk.cancel(),
-                    Dialog::SubmitUnanswered => self.desk.submit(),
-                    Dialog::CloseUnsaved(_) => {
-                        self.closing = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                    Dialog::Close => {
-                        self.desk.cancel_all();
-                        self.closing = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                    Dialog::DeleteRound(id) => self.desk.delete(&id),
-                    Dialog::DeleteSession(label) => self.desk.delete_session(&label),
-                    Dialog::ClearHistory => self.desk.clear_history(),
-                    Dialog::SavePruning(days) => self.save_settings_confirmed(days),
-                }
-            }
-            Some(false) => self.dialog = None,
-            None => {}
-        }
-    }
-
-    fn open_settings(&mut self) {
-        self.settings = Some(SettingsForm::new(&self.config));
-    }
-
-    fn settings_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut form) = self.settings.take() else {
-            return;
-        };
-        let mut decision = None;
-        let mut clear_history = false;
-        let confirming = self.dialog.is_some();
-        let style = ctx.global_style();
-        let frame = Frame::window(&style).inner_margin(theme::SPACE_L + theme::SPACE_S);
-        let modal = egui::Modal::new(egui::Id::unique("settings"))
-            .frame(frame)
-            .show(ctx, |ui| {
-                let p = theme::of(ui);
-                ui.set_width(440.0);
-                ui.heading("Settings");
-                ui.add_space(SPACE_XS);
-                ui.label(
-                    RichText::new(
-                        "Where Agents reach the MCP server. Changing it restarts the server; \
-                         Agents already waiting for answers stay connected.",
-                    )
-                    .color(p.muted),
-                );
-                ui.add_space(SPACE_L);
-                egui::Grid::new("settings-fields")
-                    .num_columns(2)
-                    .spacing([SPACE_M, SPACE_S])
-                    .show(ui, |ui| {
-                        ui.label("Host");
-                        ui.add(
-                            TextEdit::singleline(&mut form.host)
-                                .hint_text(DEFAULT_HOST)
-                                .desired_width(f32::INFINITY),
-                        );
-                        ui.end_row();
-                        ui.label("Port");
-                        ui.add(
-                            TextEdit::singleline(&mut form.port)
-                                .hint_text(DEFAULT_PORT.to_string())
-                                .desired_width(96.0),
-                        );
-                        ui.end_row();
-                        ui.label("Access token");
-                        ui.add(
-                            TextEdit::singleline(&mut form.token)
-                                .password(!form.show_token)
-                                .hint_text("None: every local client may connect")
-                                .desired_width(f32::INFINITY),
-                        );
-                        ui.end_row();
-                        ui.label("");
-                        ui.checkbox(&mut form.show_token, "Show token");
-                        ui.end_row();
-                    });
-                ui.add_space(SPACE_L);
-                ui.label(
-                    RichText::new("STORED ROUNDS")
-                        .font(theme::semibold(theme::TEXT_SMALL))
-                        .color(p.muted),
-                );
-                ui.add_space(SPACE_XS);
-                ui.checkbox(
-                    &mut form.persistence,
-                    "Keep rounds on disk, so they survive a quit and form the History",
-                );
-                ui.add_space(SPACE_XS);
-                egui::Grid::new("storage-fields")
-                    .num_columns(2)
-                    .spacing([SPACE_M, SPACE_S])
-                    .show(ui, |ui| {
-                        ui.label("Keep for");
-                        ui.horizontal(|ui| {
-                            ui.add_enabled(
-                                form.persistence,
-                                TextEdit::singleline(&mut form.retention_days)
-                                    .hint_text(config::DEFAULT_RETENTION_DAYS.to_string())
-                                    .desired_width(56.0),
-                            );
-                            ui.label(
-                                RichText::new("days after finishing (0 = forever)").color(p.muted),
-                            );
-                        });
-                        ui.end_row();
-                        ui.label("Folder");
-                        let default = crate::store::default_data_dir()
-                            .map(|d| home_relative(&d))
-                            .unwrap_or_default();
-                        ui.add_enabled(
-                            form.persistence,
-                            TextEdit::singleline(&mut form.data_dir)
-                                .hint_text(default)
-                                .desired_width(f32::INFINITY),
-                        );
-                        ui.end_row();
-                    });
-                ui.add_space(SPACE_S);
-                if ui
-                    .add(egui::Button::new("Clear all History…").with_class(theme::DANGER))
-                    .clicked()
-                {
-                    clear_history = true;
-                }
-                let mut warnings = Vec::new();
-                if !is_loopback(&form.host) {
-                    let mut warning = "Other machines can reach this address.".to_owned();
-                    if form.token.trim().is_empty() {
-                        warning.push_str(" Set an access token.");
-                    }
-                    warnings.push(warning);
-                }
-                if form
-                    .config()
-                    .is_ok_and(|config| config.storage() != self.storage)
-                {
-                    warnings.push(
-                        "Stored rounds: restart Question Desk to use the changed settings."
-                            .to_owned(),
-                    );
-                }
-                warnings.extend(form.error.clone());
-                for warning in warnings {
-                    ui.add_space(SPACE_S);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(icon(icons::WARN, 16.0, p.warn));
-                        ui.label(RichText::new(warning).color(p.warn));
-                    });
-                }
-                ui.add_space(SPACE_L);
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(egui::Button::new("Save").with_class(theme::PRIMARY))
-                        .clicked()
-                    {
-                        decision = Some(true);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        decision = Some(false);
-                    }
-                });
-                ui.add_space(SPACE_S);
-                if let Some(path) = config::path() {
-                    ui.label(
-                        RichText::new(format!("Saved in {}", home_relative(&path)))
-                            .size(theme::TEXT_SMALL)
-                            .color(p.muted),
-                    );
-                }
-                ui.label(
-                    RichText::new(format!("Question Desk {}", env!("CARGO_PKG_VERSION")))
-                        .size(theme::TEXT_SMALL)
-                        .color(p.muted),
-                );
-                if !confirming && ui.input(|i| i.key_pressed(Key::Enter)) {
-                    decision = Some(true);
-                }
-            });
-        if clear_history {
-            self.dialog = Some(Dialog::ClearHistory);
-        }
-        if modal.should_close() && decision.is_none() && !confirming {
-            decision = Some(false);
-        }
-        let close = match decision {
-            Some(true) => self.save_settings(&mut form),
-            Some(false) => true,
-            None => false,
-        };
-        if !close {
-            self.settings = Some(form);
-        }
-    }
-
-    fn save_settings_confirmed(&mut self, retention_days: u32) {
-        let Some(mut form) = self.settings.take() else {
-            return;
-        };
-        let close = match form.config() {
-            Ok(config) if config.retention_days == retention_days => {
-                self.apply_settings(&mut form, config)
-            }
-            _ => false,
-        };
-        if !close {
-            self.settings = Some(form);
-        }
-    }
-
-    fn save_settings(&mut self, form: &mut SettingsForm) -> bool {
-        let config = match form.config() {
-            Ok(config) => config,
-            Err(e) => {
-                form.error = Some(e);
-                return false;
-            }
-        };
-        if self.desk.prunable(config.retention_days) > 0 {
-            self.dialog = Some(Dialog::SavePruning(config.retention_days));
-            return false;
-        }
-        self.apply_settings(form, config)
-    }
-
-    fn apply_settings(&mut self, form: &mut SettingsForm, config: Config) -> bool {
-        let server_changed = (&config.host, config.port, &config.bearer_token)
-            != (
-                &self.config.host,
-                self.config.port,
-                &self.config.bearer_token,
-            );
-        if server_changed || !self.server.is_running() {
-            let result = self.server.restart(config.server_settings());
-            if let Err(e) = result {
-                form.error = Some(e.clone());
-                if !self.server.is_running() {
-                    self.status = server_status(Err(e));
-                }
-                return false;
-            }
-            self.status = server_status(result);
-        }
-        self.config = config.clone();
-        match config::save(&config) {
-            Ok(path) => {
-                log::info!("saved settings to {}", path.display());
-                self.desk.prune(config.retention_days);
-                true
-            }
-            Err(e) => {
-                form.error = Some(format!(
-                    "The server runs with these settings, but saving failed: {e}"
-                ));
-                false
-            }
-        }
-    }
-}
-
-struct SettingsForm {
-    host: String,
-    port: String,
-    token: String,
-    show_token: bool,
-    persistence: bool,
-    retention_days: String,
-    data_dir: String,
-    error: Option<String>,
-}
-
-impl SettingsForm {
-    fn new(config: &Config) -> Self {
-        Self {
-            host: config.host.clone(),
-            port: config.port.to_string(),
-            token: config.bearer_token.clone().unwrap_or_default(),
-            show_token: false,
-            persistence: config.persistence,
-            retention_days: config.retention_days.to_string(),
-            data_dir: config
-                .data_dir
-                .as_ref()
-                .map(|d| d.display().to_string())
-                .unwrap_or_default(),
-            error: None,
-        }
-    }
-
-    fn config(&self) -> Result<Config, String> {
-        let port = self
-            .port
-            .trim()
-            .parse::<u16>()
-            .ok()
-            .filter(|&p| p != 0)
-            .ok_or("The port must be a number between 1 and 65535.")?;
-        let token = self.token.trim();
-        let retention_days = match self.retention_days.trim() {
-            "" => config::DEFAULT_RETENTION_DAYS,
-            days => days
-                .parse::<u32>()
-                .map_err(|_| "Keep for: the days must be a whole number, 0 for forever.")?,
-        };
-        let data_dir = self.data_dir.trim();
-        let config = Config {
-            host: self.host.trim().to_owned(),
-            port,
-            bearer_token: (!token.is_empty()).then(|| token.to_owned()),
-            retention_days,
-            data_dir: (!data_dir.is_empty()).then(|| data_dir.into()),
-            persistence: self.persistence,
-        };
-        config::validate(&config)?;
-        Ok(config)
     }
 }
 
@@ -1721,16 +1240,6 @@ fn server_status(started: Result<String, String>) -> String {
             format!("The MCP server did not start: {e}")
         }
     }
-}
-
-fn is_loopback(host: &str) -> bool {
-    let host = host.trim();
-    host.eq_ignore_ascii_case("localhost")
-        || host
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
 }
 
 fn home_relative(path: &std::path::Path) -> String {
@@ -1999,8 +1508,8 @@ fn outcome_label(outcome: Outcome) -> &'static str {
     }
 }
 
-fn note_id(ticket: &str, index: usize) -> egui::Id {
-    egui::Id::unique(("note", ticket, index))
+fn note_id(round: &RoundId, index: usize) -> egui::Id {
+    egui::Id::unique(("note", round, index))
 }
 
 fn cmd_symbol() -> &'static str {

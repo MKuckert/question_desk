@@ -22,6 +22,23 @@ pub struct QuestionResult {
     pub note: Option<String>,
 }
 
+impl QuestionResult {
+    pub fn new(question: &str, selected: &[&str], note: &str) -> Self {
+        let note = note.trim();
+        let mut note = (!note.is_empty()).then(|| note.to_owned());
+        let answer = if selected.is_empty() {
+            note.take()
+        } else {
+            Some(selected.join(", "))
+        };
+        Self {
+            question: question.to_owned(),
+            answer,
+            note,
+        }
+    }
+}
+
 pub fn structured(result: &RoundResult) -> Output {
     let questions = &result.questions;
     Output {

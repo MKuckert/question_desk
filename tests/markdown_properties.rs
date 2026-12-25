@@ -67,7 +67,7 @@ fn stored_round() -> impl Strategy<Value = StoredRound> {
         .prop_map(|(title, session, status, questions)| {
             let (questions, answers) = questions.into_iter().unzip();
             StoredRound {
-                id: "round-1".to_owned(),
+                id: "round-1".into(),
                 ticket: "round-1".to_owned(),
                 session,
                 title,

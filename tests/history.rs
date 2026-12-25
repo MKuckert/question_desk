@@ -55,7 +55,7 @@ async fn a_finished_round_shows_every_option_and_cannot_be_changed() {
     h.desk.set_note("tiny");
     h.desk.submit();
 
-    h.desk.select("db-1");
+    h.desk.select(&"db-1".into());
     let round = h.desk.current().expect("finished rounds can be selected");
     let finished = round.finished.as_ref().expect("marked finished");
     assert_eq!(finished.outcome, Outcome::Submitted);
@@ -87,7 +87,7 @@ async fn a_delivered_round_cannot_be_reopened() {
     h.desk.submit();
     ask.await.unwrap();
 
-    h.desk.select("db-1");
+    h.desk.select(&"db-1".into());
     assert!(!h.desk.current().unwrap().finished.unwrap().can_reopen);
     h.desk.reopen();
     assert!(h.desk.sessions().is_empty());
@@ -102,7 +102,7 @@ async fn a_pickup_of_a_reopened_round_waits_for_the_new_answers() {
     h.desk.toggle_option(0);
     h.desk.submit();
 
-    h.desk.select("db-1");
+    h.desk.select(&"db-1".into());
     h.desk.reopen();
     let round = h.desk.current().unwrap();
     assert!(round.finished.is_none(), "open again");

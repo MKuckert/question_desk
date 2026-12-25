@@ -3681,9 +3681,9 @@ dependencies = [
  "directories",
  "eframe",
  "egui_commonmark",
+ "egui_commonmark_backend",
  "egui_extras",
  "env_logger",
- "futures-util",
  "insta",
  "jiff 1.0.2",
  "log",
@@ -3703,7 +3703,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
- "tracing",
  "unicode-segmentation",
 ]
 

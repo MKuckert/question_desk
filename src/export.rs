@@ -2,7 +2,7 @@ use jiff::tz::TimeZone;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use crate::{
-    format::labelled,
+    format::{QuestionResult, labelled},
     store::{Status, StoredRound},
 };
 
@@ -76,19 +76,13 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
             .filter(|o| draft.selected.contains(&o.label))
             .map(|o| o.label.as_str())
             .collect();
-        let note = draft.note.trim();
-        let (answer, note) = match (selected.is_empty(), note.is_empty()) {
-            (true, true) => (None, None),
-            (true, false) => (Some(note.to_owned()), None),
-            (false, true) => (Some(selected.join(", ")), None),
-            (false, false) => (Some(selected.join(", ")), Some(note)),
-        };
-        match answer {
+        let result = QuestionResult::new(&question.question, &selected, &draft.note);
+        match result.answer {
             Some(answer) => events.extend(labelled("Answer:", &answer)),
             None => events.extend(emphasis("Unanswered")),
         }
-        if let Some(note) = note {
-            events.extend(labelled("Note:", note));
+        if let Some(note) = result.note {
+            events.extend(labelled("Note:", &note));
         }
     }
     let mut out = String::new();
