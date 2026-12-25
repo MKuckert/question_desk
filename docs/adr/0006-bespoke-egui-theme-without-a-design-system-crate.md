@@ -1,6 +1,6 @@
 # 6. Bespoke egui theme instead of a design-system crate
 
-Status: accepted (2026-11-15)
+Status: accepted (2026-11-15); palettes, fonts, icons and the rejected theme switcher revised by ADR 0008
 
 ## Context
 
