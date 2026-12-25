@@ -30,7 +30,7 @@ impl App {
         let confirming = self.dialog.is_some();
         let modal = modal(ctx, "settings", |ui| {
             let p = theme::of(ui);
-            ui.set_width(440.0);
+            ui.set_width(theme::SETTINGS_WIDTH);
             ui.heading("Settings");
             ui.add_space(SPACE_XS);
             ui.label(
@@ -56,7 +56,7 @@ impl App {
                     ui.add(
                         TextEdit::singleline(&mut form.port)
                             .hint_text(DEFAULT_PORT.to_string())
-                            .desired_width(96.0),
+                            .desired_width(theme::PORT_FIELD),
                     );
                     ui.end_row();
                     ui.label("Access token");
@@ -93,7 +93,7 @@ impl App {
                             form.persistence,
                             TextEdit::singleline(&mut form.retention_days)
                                 .hint_text(config::DEFAULT_RETENTION_DAYS.to_string())
-                                .desired_width(56.0),
+                                .desired_width(theme::DAYS_FIELD),
                         );
                         ui.label(
                             RichText::new("days after finishing (0 = forever)").color(p.muted),
@@ -139,7 +139,7 @@ impl App {
             for warning in warnings {
                 ui.add_space(SPACE_S);
                 ui.horizontal_wrapped(|ui| {
-                    ui.add(icon(icons::WARN, 16.0, p.warn));
+                    ui.add(icon(icons::WARN, theme::ICON, p.warn));
                     ui.label(RichText::new(warning).color(p.warn));
                 });
             }
@@ -156,9 +156,9 @@ impl App {
                 }
             });
             ui.add_space(SPACE_S);
-            if let Some(path) = config::path() {
+            if let Some(path) = &self.config_path {
                 ui.label(
-                    RichText::new(format!("Saved in {}", home_relative(&path)))
+                    RichText::new(format!("Saved in {}", home_relative(path)))
                         .size(theme::TEXT_SMALL)
                         .color(p.muted),
                 );
@@ -228,7 +228,11 @@ impl App {
             self.status = server_status(result);
         }
         self.config = config.clone();
-        let path = config::save(&config)
+        let path = self
+            .config_path
+            .as_deref()
+            .ok_or_else(|| "no home directory to save the settings in".to_owned())
+            .and_then(|path| config::save_to(path, &config).map(|()| path))
             .map_err(|e| format!("The server runs with these settings, but saving failed: {e}"))?;
         log::info!("saved settings to {}", path.display());
         self.desk.prune(config.retention_days);
@@ -244,7 +248,7 @@ pub(super) struct SettingsForm {
     persistence: bool,
     retention_days: String,
     data_dir: String,
-    error: Option<String>,
+    pub(super) error: Option<String>,
 }
 
 impl SettingsForm {

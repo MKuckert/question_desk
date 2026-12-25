@@ -33,5 +33,5 @@ pub fn icon(source: ImageSource<'static>, size: f32, color: Color32) -> egui::Im
 }
 
 pub fn button_icon(source: ImageSource<'static>) -> egui::Image<'static> {
-    egui::Image::new(source).fit_to_exact_size(egui::vec2(16.0, 16.0))
+    egui::Image::new(source).fit_to_exact_size(egui::vec2(super::theme::ICON, super::theme::ICON))
 }

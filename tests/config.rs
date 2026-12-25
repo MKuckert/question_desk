@@ -100,6 +100,13 @@ fn invalid_settings_are_rejected() {
 }
 
 #[test]
+fn an_unreadable_config_still_stores_rounds_in_the_default_place() {
+    let defaults = Config::default().storage();
+    assert!(defaults.persistence);
+    assert_eq!(config::storage_of(&Err("broken".into())), defaults);
+}
+
+#[test]
 fn the_written_file_reads_back() {
     let config = Config {
         host: "localhost".into(),

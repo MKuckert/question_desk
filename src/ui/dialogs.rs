@@ -40,7 +40,7 @@ impl App {
         let Some(notice) = &self.notice else { return };
         let mut close = false;
         let modal = modal(ctx, "notice", |ui| {
-            ui.set_max_width(420.0);
+            ui.set_max_width(theme::DIALOG_WIDTH);
             ui.label(notice.as_str());
             ui.add_space(SPACE_L);
             close = ui.button("OK").clicked() || ui.input(|i| i.key_pressed(Key::Enter));
@@ -68,7 +68,7 @@ impl App {
         };
         let mut decision = None;
         let modal = modal(ctx, "dialog", |ui| {
-            ui.set_max_width(420.0);
+            ui.set_max_width(theme::DIALOG_WIDTH);
             ui.heading(title);
             ui.add_space(SPACE_XS);
             ui.label(RichText::new(text).color(theme::of(ui).muted));

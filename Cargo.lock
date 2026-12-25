@@ -3694,6 +3694,7 @@ dependencies = [
  "pulldown-cmark",
  "pulldown-cmark-to-cmark",
  "reqwest",
+ "resvg",
  "rfd",
  "rmcp",
  "schemars",

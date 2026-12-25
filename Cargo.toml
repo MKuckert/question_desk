@@ -30,6 +30,7 @@ rfd = "0.18.0"
 insta = "1.49.0"
 proptest = "1.12.0"
 reqwest = "0.13.5"
+resvg = { version = "0.50", default-features = false }
 tempfile = "3.27.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -92,6 +92,11 @@ pub fn load() -> Result<Config, String> {
     }
 }
 
+/// Where rounds are stored after loading the config: an unreadable one counts as the defaults.
+pub fn storage_of(loaded: &Result<Config, String>) -> StorageSettings {
+    loaded.clone().unwrap_or_default().storage()
+}
+
 /// Loads the config file at `path`; defaults when it does not exist.
 pub fn load_from(path: &Path) -> Result<Config, String> {
     match std::fs::read_to_string(path) {
@@ -101,11 +106,9 @@ pub fn load_from(path: &Path) -> Result<Config, String> {
     }
 }
 
-/// Writes `config` to [`path`]; only the owner may read it, as it may hold the token.
-pub fn save(config: &Config) -> Result<PathBuf, String> {
-    let path = path().ok_or("no home directory to save the settings in")?;
-    write(&path, config).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path)
+/// Writes `config` to `path`; only the owner may read it, as it may hold the token.
+pub fn save_to(path: &Path, config: &Config) -> Result<(), String> {
+    write(path, config).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn write(path: &Path, config: &Config) -> std::io::Result<()> {

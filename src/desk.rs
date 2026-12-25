@@ -1374,4 +1374,40 @@ mod tests {
         drop(state);
         assert_eq!(failed, Ok(0));
     }
+
+    #[test]
+    fn dropping_the_desk_ends_its_writer_and_frees_the_data_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let desk = Desk::with_store(Store::new(dir.path()));
+        assert!(desk.is_persistent());
+        drop(desk);
+        let freed = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            Desk::with_store(Store::new(dir.path())).is_persistent()
+        });
+        assert!(freed);
+    }
+
+    #[test]
+    fn a_round_reopened_after_a_prune_began_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let desk = Desk::with_store(Store::new(dir.path()));
+        let input = crate::schema::parse_ask(serde_json::json!({
+            "ticket": "db-1",
+            "questions": [{ "question": "Which database?", "header": "Database" }]
+        }))
+        .unwrap();
+        drop(desk.ask(input, None).unwrap());
+        let id = desk.current().unwrap().id;
+        desk.submit();
+        desk.select(&id);
+        desk.lock().rounds[0].finished_at =
+            Some(SystemTime::now() - Duration::from_secs(100 * 24 * 60 * 60));
+        assert_eq!(desk.prunable(30), 1);
+
+        let expired = desk.expired(30).unwrap();
+        desk.reopen();
+        assert_eq!(desk.delete_where(expired), 0);
+        assert!(desk.has_open());
+    }
 }

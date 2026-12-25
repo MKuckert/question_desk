@@ -5,10 +5,13 @@ mod icons;
 #[cfg(target_os = "macos")]
 mod macos_text_input;
 mod settings;
+#[cfg(test)]
+mod tests;
 mod theme;
 mod time;
 
 use std::{
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -23,7 +26,7 @@ use eframe::egui::{
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 
 use crate::{
-    config::Config,
+    config::{self, Config},
     desk::{
         Desk, DeskEvent, FinishedView, HistoryEntry, OptionView, QuestionState, QuestionView,
         RedeliveryView, RoundSummary, RoundView, SessionView, Step, StorageSettings,
@@ -36,13 +39,11 @@ use dialogs::Dialog;
 use grapheme::GraphemeText;
 use icons::{button_icon, icon};
 use settings::SettingsForm;
-use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS};
+use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS, SPACE_XXS};
 
 const ZOOM_KEY: &str = "zoom_factor";
 const HISTORY_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
 const FILTER_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
-const WIDE_LAYOUT: f32 = 720.0;
-const PAGE_WIDTH: f32 = 960.0;
 
 /// Starts the MCP server with `config`, then the window, and blocks until it is closed. If
 /// the config could not be loaded, the server stays off until the user saves the settings.
@@ -66,8 +67,8 @@ pub fn run(
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1100.0, 800.0])
-            .with_min_inner_size([520.0, 400.0])
+            .with_inner_size(theme::WINDOW)
+            .with_min_inner_size(theme::WINDOW_MIN)
             .with_title("Question Desk")
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../assets/app-icon/icon.png"))
@@ -98,28 +99,7 @@ pub fn run(
                 }
                 ctx.request_repaint();
             });
-            Ok(Box::new(App {
-                desk,
-                server,
-                storage: config.storage(),
-                config,
-                status,
-                attention,
-                restore_window_level: false,
-                sidebar_open: true,
-                history_open: false,
-                history_header_height: 36.0,
-                filter: String::new(),
-                export: None,
-                notice: None,
-                dialog: None,
-                settings: None,
-                closing: false,
-                hovered_option: None,
-                note_focus: None,
-                markdown: CommonMarkCache::default(),
-                zoom: None,
-            }))
+            Ok(Box::new(App::new(desk, server, config, status, attention)))
         }),
     )
 }
@@ -141,6 +121,7 @@ struct App {
     desk: Desk,
     server: ServerControl,
     config: Config,
+    config_path: Option<PathBuf>,
     storage: StorageSettings,
     status: String,
     attention: Arc<AtomicBool>,
@@ -183,6 +164,38 @@ impl eframe::App for App {
 }
 
 impl App {
+    fn new(
+        desk: Desk,
+        server: ServerControl,
+        config: Config,
+        status: String,
+        attention: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            desk,
+            server,
+            storage: config.storage(),
+            config,
+            config_path: config::path(),
+            status,
+            attention,
+            restore_window_level: false,
+            sidebar_open: true,
+            history_open: false,
+            history_header_height: theme::HISTORY_HEADER,
+            filter: String::new(),
+            export: None,
+            notice: None,
+            dialog: None,
+            settings: None,
+            closing: false,
+            hovered_option: None,
+            note_focus: None,
+            markdown: CommonMarkCache::default(),
+            zoom: None,
+        }
+    }
+
     fn show(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.zoom = Some(ctx.zoom_factor());
@@ -212,8 +225,8 @@ impl App {
         let mut sidebar_open = self.sidebar_open;
         egui::Panel::left("sidebar")
             .resizable(true)
-            .default_size(260.0)
-            .min_size(200.0)
+            .default_size(theme::SIDEBAR)
+            .min_size(theme::SIDEBAR_MIN)
             .frame(Frame::new().fill(p.panel).inner_margin(SPACE_M))
             .show_collapsible(ui, &mut sidebar_open, |ui| {
                 self.sidebar(ui, &sessions, &redeliveries, &history, round.as_ref())
@@ -417,7 +430,7 @@ impl App {
         {
             self.sidebar_open = !self.sidebar_open;
         }
-        ui.add(icon(icons::LOGO, 20.0, p.accent));
+        ui.add(icon(icons::LOGO, theme::ICON_LOGO, p.accent));
         let wordmark = RichText::new("Question Desk")
             .font(theme::semibold(theme::TEXT_BODY))
             .color(p.text_strong);
@@ -454,7 +467,7 @@ impl App {
                 .as_deref()
                 .map_or(0.0, |t| width(ui, t, semibold.clone())),
             times: width(ui, &times, FontId::proportional(theme::TEXT_SMALL)),
-            warning_icon: if disconnected { 16.0 } else { 0.0 },
+            warning_icon: if disconnected { theme::ICON } else { 0.0 },
             warning_text: if disconnected {
                 width(ui, WARNING, body.clone())
             } else {
@@ -485,7 +498,7 @@ impl App {
         if disconnected {
             const TIP: &str = "No Agent call is waiting for this round. Your answers are kept; \
                                the Agent can pick them up with its ticket.";
-            let icon = ui.add(icon(icons::WARN, 16.0, p.warn));
+            let icon = ui.add(icon(icons::WARN, theme::ICON, p.warn));
             if plan.warning_text {
                 ui.label(RichText::new(WARNING).color(p.warn))
                     .on_hover_text(TIP);
@@ -673,10 +686,14 @@ impl App {
 
     fn redelivery_banner(&mut self, ui: &mut egui::Ui, request: &RedeliveryView) {
         let p = theme::of(ui);
-        card_frame(theme::tint(p.warn, 0.12), Stroke::new(1.0, p.warn)).show(ui, |ui| {
+        card_frame(
+            theme::tint(p.warn, 0.12),
+            Stroke::new(theme::BORDER, p.warn),
+        )
+        .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ui.add(icon(icons::WARN, 16.0, p.warn));
+                ui.add(icon(icons::WARN, theme::ICON, p.warn));
                 ui.label(
                     RichText::new(format!(
                         "{} wants to receive answers for “{}”, already delivered {}.",
@@ -706,7 +723,7 @@ impl App {
         let p = theme::of(ui);
         ui.vertical_centered(|ui| {
             ui.add_space(ui.available_height() / 3.0);
-            ui.add(icon(icons::INBOX, 40.0, p.muted));
+            ui.add(icon(icons::INBOX, theme::ICON_EMPTY, p.muted));
             ui.add_space(SPACE_M);
             ui.heading("No open questions");
             ui.add_space(SPACE_S);
@@ -730,7 +747,7 @@ impl App {
                 let button = egui::Button::new((primary.0, button_icon(primary.1)))
                     .image_tint_follows_text_color(true)
                     .with_class(theme::PRIMARY)
-                    .min_size(egui::vec2(112.0, 0.0));
+                    .min_size(theme::FOOTER_BUTTON_MIN);
                 if ui.add(button).clicked() {
                     match round.step {
                         Step::Question(_) => self.desk.next(),
@@ -751,7 +768,7 @@ impl App {
 
     fn step_bar(&mut self, ui: &mut egui::Ui, round: &RoundView) {
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = SPACE_XS + 2.0;
+            ui.spacing_mut().item_spacing.x = SPACE_XS + SPACE_XXS;
             for (i, question) in round.questions.iter().enumerate() {
                 let class = match question.state {
                     QuestionState::Current => Some(theme::STEP_CURRENT),
@@ -761,7 +778,7 @@ impl App {
                 let button = egui::Button::new((i + 1).to_string())
                     .with_class(theme::STEP)
                     .with_class_if(class.unwrap_or_default(), class.is_some())
-                    .min_size(egui::vec2(32.0, 28.0));
+                    .min_size(theme::STEP_MIN);
                 if ui.add(button).on_hover_text(&question.question).clicked() {
                     self.desk.go_to(i);
                 }
@@ -770,7 +787,7 @@ impl App {
             let button = egui::Button::new("Review")
                 .with_class(theme::STEP)
                 .with_class_if(theme::STEP_CURRENT, review)
-                .min_size(egui::vec2(32.0, 28.0));
+                .min_size(theme::STEP_MIN);
             if ui.add(button).clicked() {
                 self.desk.review();
             }
@@ -793,10 +810,13 @@ impl App {
                 ));
                 ui.add_space(SPACE_S);
                 if let Some(body) = &question.body {
-                    card_frame(p.surface, Stroke::new(1.0, p.border)).show(ui, |ui| {
+                    card_frame(p.surface, Stroke::new(theme::BORDER, p.border)).show(ui, |ui| {
                         ScrollArea::vertical()
                             .id_salt(("body", &round.id, index))
-                            .max_height((ui.ctx().content_rect().height() * 0.35).max(120.0))
+                            .max_height(
+                                (ui.ctx().content_rect().height() * 0.35)
+                                    .max(theme::BODY_MIN_HEIGHT),
+                            )
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 CommonMarkViewer::new().show(ui, &mut self.markdown, body);
@@ -806,7 +826,7 @@ impl App {
                 }
                 if let Some(recommendation) = &question.recommendation_text {
                     ui.horizontal_wrapped(|ui| {
-                        ui.add(icon(icons::SPARKLES, 16.0, p.accent));
+                        ui.add(icon(icons::SPARKLES, theme::ICON, p.accent));
                         theme::accent_chip(ui, "Recommended");
                         ui.label(recommendation);
                     });
@@ -836,7 +856,7 @@ impl App {
         // The layout must not depend on what is hovered: switching to columns moves and
         // re-identifies the cards, which drops the hover and switches back, every frame.
         let has_previews = question.options.iter().any(|o| o.preview.is_some());
-        let wide = ui.available_width() >= WIDE_LAYOUT;
+        let wide = ui.available_width() >= theme::WIDE_LAYOUT;
         if has_previews && wide {
             ui.columns(2, |columns| {
                 self.option_cards(&mut columns[0], round, question, index);
@@ -935,7 +955,7 @@ impl App {
                 Outcome::Submitted => (icons::DONE, p.success),
                 Outcome::Cancelled => (icons::CLOSE, p.muted),
             };
-            ui.add(icon(mark, 18.0, color));
+            ui.add(icon(mark, theme::ICON_OUTCOME, color));
             ui.heading(format!(
                 "{} {}",
                 outcome_label(finished.outcome),
@@ -967,7 +987,7 @@ impl App {
             .id_salt(("finished", &round.id))
             .show(ui, |ui| {
                 for (i, question) in round.questions.iter().enumerate() {
-                    card_frame(p.surface, Stroke::new(1.0, p.border)).show(ui, |ui| {
+                    card_frame(p.surface, Stroke::new(theme::BORDER, p.border)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         self.finished_question(ui, round, question, i);
                     });
@@ -1060,7 +1080,7 @@ impl App {
         let unanswered = round.unanswered().len();
         if unanswered > 0 {
             ui.horizontal(|ui| {
-                ui.add(icon(icons::WARN, 16.0, p.warn));
+                ui.add(icon(icons::WARN, theme::ICON, p.warn));
                 ui.label(
                     RichText::new(format!("{unanswered} question(s) unanswered")).color(p.warn),
                 );
@@ -1081,7 +1101,7 @@ impl App {
                                 (true, false) => p.border,
                             };
                             let fill = if hovered { p.hover } else { p.surface };
-                            (fill, Stroke::new(1.0, border))
+                            (fill, Stroke::new(theme::BORDER, border))
                         },
                         |ui| {
                             ui.horizontal_wrapped(|ui| {
@@ -1090,7 +1110,7 @@ impl App {
                                 } else {
                                     (icons::WARN, p.warn)
                                 };
-                                ui.add(icon(mark, 16.0, color));
+                                ui.add(icon(mark, theme::ICON, color));
                                 ui.label(RichText::new(format!("{}.", i + 1)).color(p.muted));
                                 theme::neutral_chip(ui, &question.header);
                                 ui.label(marked(
@@ -1253,7 +1273,7 @@ fn home_relative(path: &std::path::Path) -> String {
 }
 
 fn page_column(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
-    let side = ((ui.available_width() - PAGE_WIDTH) / 2.0).max(SPACE_L * 2.0);
+    let side = ((ui.available_width() - theme::PAGE_WIDTH) / 2.0).max(SPACE_L * 2.0);
     let rect = ui
         .available_rect_before_wrap()
         .shrink2(egui::vec2(side, 0.0));
@@ -1296,9 +1316,12 @@ fn option_card(
     clickable_card(
         ui,
         |hovered| match (selected, hovered) {
-            (true, _) => (theme::tint(p.accent, 0.12), Stroke::new(1.5, p.accent)),
-            (false, true) => (p.hover, Stroke::new(1.0, p.border_strong)),
-            (false, false) => (p.surface, Stroke::new(1.0, p.border)),
+            (true, _) => (
+                theme::tint(p.accent, 0.12),
+                Stroke::new(theme::BORDER_THICK, p.accent),
+            ),
+            (false, true) => (p.hover, Stroke::new(theme::BORDER, p.border_strong)),
+            (false, false) => (p.surface, Stroke::new(theme::BORDER, p.border)),
         },
         |ui| {
             ui.horizontal(|ui| {
@@ -1331,22 +1354,31 @@ fn option_card(
 
 fn selection_mark(ui: &mut egui::Ui, multi_select: bool, selected: bool) {
     let p = theme::of(ui);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::Vec2::splat(theme::SELECTION_MARK), Sense::hover());
     let painter = ui.painter();
     let (fill, stroke) = if selected {
-        (p.accent, Stroke::new(1.5, p.accent))
+        (p.accent, Stroke::new(theme::BORDER_THICK, p.accent))
     } else {
-        (p.surface, Stroke::new(1.5, p.border_strong))
+        (p.surface, Stroke::new(theme::BORDER_THICK, p.border_strong))
     };
     if multi_select {
-        painter.rect(rect, 5.0, fill, stroke, egui::StrokeKind::Inside);
+        painter.rect(
+            rect,
+            theme::RADIUS_MARK,
+            fill,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
         if selected {
-            icon(icons::CHECK, 14.0, p.on_accent).paint_at(ui, rect.shrink(3.0));
+            let inset = (theme::SELECTION_MARK - theme::ICON_SMALL) / 2.0;
+            icon(icons::CHECK, theme::ICON_SMALL, p.on_accent).paint_at(ui, rect.shrink(inset));
         }
     } else {
-        painter.circle(rect.center(), 9.25, fill, stroke);
+        let radius = (theme::SELECTION_MARK - theme::BORDER_THICK) / 2.0;
+        painter.circle(rect.center(), radius, fill, stroke);
         if selected {
-            painter.circle_filled(rect.center(), 4.0, p.on_accent);
+            painter.circle_filled(rect.center(), theme::SELECTION_DOT_RADIUS, p.on_accent);
         }
     }
 }
@@ -1355,9 +1387,9 @@ fn key_badge(ui: &mut egui::Ui, key: &str) {
     let p = theme::of(ui);
     Frame::new()
         .fill(p.sunken)
-        .stroke(Stroke::new(1.0, p.border))
-        .corner_radius(5)
-        .inner_margin(Margin::symmetric(6, 0))
+        .stroke(Stroke::new(theme::BORDER, p.border))
+        .corner_radius(theme::RADIUS_MARK)
+        .inner_margin(Margin::symmetric(theme::KEY_BADGE_PADDING, 0))
         .show(ui, |ui| {
             ui.label(
                 RichText::new(key)
@@ -1393,10 +1425,10 @@ fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
 
 fn preview_panel(ui: &mut egui::Ui, preview: Option<&str>) {
     let p = theme::of(ui);
-    card_frame(p.sunken, Stroke::new(1.0, p.border)).show(ui, |ui| {
+    card_frame(p.sunken, Stroke::new(theme::BORDER, p.border)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.add(icon(icons::EYE, 14.0, p.muted));
+            ui.add(icon(icons::EYE, theme::ICON_SMALL, p.muted));
             ui.label(
                 RichText::new("PREVIEW")
                     .font(theme::semibold(theme::TEXT_SMALL))
@@ -1405,7 +1437,7 @@ fn preview_panel(ui: &mut egui::Ui, preview: Option<&str>) {
         });
         ScrollArea::both()
             .id_salt("preview")
-            .max_height(420.0)
+            .max_height(theme::PREVIEW_MAX_HEIGHT)
             .show(ui, |ui| match preview {
                 Some(preview) => {
                     ui.label(
@@ -1461,7 +1493,7 @@ fn badge(ui: &egui::Ui, text: &str, fill: Color32) -> egui::Atom<'static> {
         theme::semibold(theme::TEXT_SMALL),
         p.on_accent,
     );
-    let padding = egui::vec2(SPACE_S, 2.0);
+    let padding = egui::vec2(SPACE_S, SPACE_XXS);
     egui::Atom::paint(galley.size() + 2.0 * padding, move |ui, args| {
         let painter = ui.painter();
         painter.rect_filled(args.rect, theme::RADIUS, fill);

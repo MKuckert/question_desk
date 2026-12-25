@@ -14,7 +14,7 @@ fn main() -> eframe::Result {
         .init();
 
     let config = config::load();
-    let storage = config.clone().unwrap_or_default().storage();
+    let storage = config::storage_of(&config);
     if storage.persistence && storage.data_dir.is_none() {
         log::warn!("no home directory: question rounds are kept in memory only");
     }

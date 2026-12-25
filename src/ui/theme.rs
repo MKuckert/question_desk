@@ -1,15 +1,20 @@
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontFamily, FontId, Frame, Margin, Shadow,
-    Stroke, Style, TextStyle, Theme,
+    Stroke, Style, TextStyle, Theme, Vec2,
     class::HasClasses as _,
     epaint::text::{FontInsert, FontPriority, InsertFontFamily},
     theme::{DefaultStyle, StyleProvider},
+    vec2,
     widget_style::{ButtonStyle, StyleArgs, WidgetState},
 };
 use egui_commonmark_backend::misc::BOLD_FAMILY;
 
 pub const RADIUS: u8 = 4;
 pub const RADIUS_LG: u8 = 8;
+pub const RADIUS_MARK: u8 = 5;
+pub const BORDER: f32 = 1.0;
+pub const BORDER_THICK: f32 = 1.5;
+pub const SPACE_XXS: f32 = 2.0;
 pub const SPACE_XS: f32 = 4.0;
 pub const SPACE_S: f32 = 8.0;
 pub const SPACE_M: f32 = 12.0;
@@ -21,6 +26,31 @@ pub const TEXT_BUTTON: f32 = 14.0;
 pub const TEXT_MONO: f32 = 13.0;
 pub const TEXT_TITLE: f32 = 20.0;
 pub const TEXT_HEADING: f32 = 24.0;
+
+pub const ICON_SMALL: f32 = 14.0;
+pub const ICON: f32 = 16.0;
+pub const ICON_OUTCOME: f32 = 18.0;
+pub const ICON_LOGO: f32 = 20.0;
+pub const ICON_EMPTY: f32 = 40.0;
+pub const SELECTION_MARK: f32 = 20.0;
+pub const SELECTION_DOT_RADIUS: f32 = 4.0;
+pub const KEY_BADGE_PADDING: i8 = 6;
+
+pub const WINDOW: [f32; 2] = [1100.0, 800.0];
+pub const WINDOW_MIN: [f32; 2] = [520.0, 400.0];
+pub const PAGE_WIDTH: f32 = 960.0;
+pub const WIDE_LAYOUT: f32 = 720.0;
+pub const SIDEBAR: f32 = 260.0;
+pub const SIDEBAR_MIN: f32 = 200.0;
+pub const HISTORY_HEADER: f32 = 36.0;
+pub const DIALOG_WIDTH: f32 = 420.0;
+pub const SETTINGS_WIDTH: f32 = 440.0;
+pub const PORT_FIELD: f32 = 96.0;
+pub const DAYS_FIELD: f32 = 56.0;
+pub const FOOTER_BUTTON_MIN: Vec2 = vec2(112.0, 0.0);
+pub const STEP_MIN: Vec2 = vec2(32.0, 28.0);
+pub const BODY_MIN_HEIGHT: f32 = 120.0;
+pub const PREVIEW_MAX_HEIGHT: f32 = 420.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
@@ -166,7 +196,7 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
             WidgetState::Active => (pressed(fill), text),
             WidgetState::Inactive | WidgetState::Noninteractive => (fill, text),
         };
-        let border = border.map_or(Stroke::NONE, |c| Stroke::new(1.0, c));
+        let border = border.map_or(Stroke::NONE, |c| Stroke::new(BORDER, c));
 
         let layout = &mut style.atom_layout;
         layout.frame = Frame::new()
@@ -238,7 +268,7 @@ fn apply(style: &mut Style, p: &Palette) {
 
     let spacing = &mut style.spacing;
     spacing.item_spacing = egui::vec2(SPACE_S, SPACE_S);
-    spacing.button_padding = egui::vec2(SPACE_M, SPACE_XS + 2.0);
+    spacing.button_padding = egui::vec2(SPACE_M, SPACE_XS + SPACE_XXS);
     spacing.interact_size.y = 32.0;
     spacing.window_margin = Margin::same(SPACE_L as i8);
     spacing.menu_margin = Margin::same(SPACE_S as i8);
@@ -257,9 +287,9 @@ fn apply(style: &mut Style, p: &Palette) {
     v.error_fg_color = p.danger;
     v.weak_text_color = Some(p.muted);
     v.selection.bg_fill = tint(p.accent, 0.25);
-    v.selection.stroke = Stroke::new(1.0, p.accent);
+    v.selection.stroke = Stroke::new(BORDER, p.accent);
     v.text_cursor.stroke = Stroke::new(2.0, p.accent);
-    v.window_stroke = Stroke::new(1.0, p.border);
+    v.window_stroke = Stroke::new(BORDER, p.border);
     v.window_corner_radius = CornerRadius::same(RADIUS_LG);
     v.menu_corner_radius = CornerRadius::same(RADIUS);
     let shadow_alpha = if v.dark_mode { 110 } else { 28 };
@@ -279,19 +309,19 @@ fn apply(style: &mut Style, p: &Palette) {
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = p.panel;
     w.noninteractive.weak_bg_fill = p.panel;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, p.border);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+    w.noninteractive.bg_stroke = Stroke::new(BORDER, p.border);
+    w.noninteractive.fg_stroke = Stroke::new(BORDER, p.text);
     w.inactive.bg_fill = p.surface;
     w.inactive.weak_bg_fill = p.surface;
-    w.inactive.bg_stroke = Stroke::new(1.0, p.border);
-    w.inactive.fg_stroke = Stroke::new(1.0, p.text);
+    w.inactive.bg_stroke = Stroke::new(BORDER, p.border);
+    w.inactive.fg_stroke = Stroke::new(BORDER, p.text);
     w.hovered.bg_fill = p.hover;
     w.hovered.weak_bg_fill = p.hover;
-    w.hovered.bg_stroke = Stroke::new(1.0, p.border_strong);
+    w.hovered.bg_stroke = Stroke::new(BORDER, p.border_strong);
     w.hovered.fg_stroke = Stroke::new(1.5, p.text_strong);
     w.active.bg_fill = p.press;
     w.active.weak_bg_fill = p.press;
-    w.active.bg_stroke = Stroke::new(1.0, p.accent);
+    w.active.bg_stroke = Stroke::new(BORDER, p.accent);
     w.active.fg_stroke = Stroke::new(2.0, p.text_strong);
     w.open = w.hovered;
     for state in [
@@ -310,7 +340,7 @@ pub fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) {
     Frame::new()
         .fill(bg)
         .corner_radius(RADIUS)
-        .inner_margin(Margin::symmetric(SPACE_S as i8, 2))
+        .inner_margin(Margin::symmetric(SPACE_S as i8, SPACE_XXS as i8))
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new(text)
@@ -441,6 +471,13 @@ mod tests {
             }
             assert!(contrast(p.warn, p.bg) >= READABLE);
             assert!(contrast(p.on_accent, p.warn) >= READABLE);
+        }
+    }
+
+    #[test]
+    fn a_pressed_fill_stays_opaque() {
+        for color in [LIGHT.accent, LIGHT.danger, DARK.accent, DARK.danger] {
+            assert_eq!(pressed(color).a(), u8::MAX);
         }
     }
 }
