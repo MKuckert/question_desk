@@ -13,17 +13,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::schema::Question;
 
-/// The version this build writes.
 pub const VERSION: u64 = 1;
 
-/// One Question Round as stored on disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoredRound {
     /// The file name without `.json`: the Ticket, plus `@<n>` for later rounds that reuse it.
     pub id: String,
     pub ticket: String,
-    /// The Agent Session label.
     pub session: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -117,9 +114,6 @@ pub fn from_json(text: &str) -> Result<StoredRound, LoadError> {
     Ok(round)
 }
 
-/// Only a finished round has finished, and only a finished round can have been
-/// Delivered. A finished round without `finished_at` is tolerated: it counts as finished
-/// when it opened.
 fn validate_status(round: &StoredRound) -> Result<(), String> {
     if round.status == Status::Open {
         if round.finished_at.is_some() {
@@ -132,16 +126,13 @@ fn validate_status(round: &StoredRound) -> Result<(), String> {
     Ok(())
 }
 
-/// Lifts a file of `version` to the current format, one version at a time.
 fn migrate(version: u64, value: serde_json::Value) -> Result<serde_json::Value, LoadError> {
     match version {
         VERSION => Ok(value),
-        // Add `n => migrate(n + 1, upgrade_from_n(value))` arms when the format changes.
         other => Err(LoadError::Unreadable(format!("unknown format {other}"))),
     }
 }
 
-/// What a load found.
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub rounds: Vec<StoredRound>,
@@ -158,7 +149,6 @@ pub struct StoreLock {
 
 #[derive(Debug)]
 pub enum LockError {
-    /// Another process, e.g. a second Question Desk, uses the data dir.
     Taken,
     Io(io::Error),
 }
@@ -172,7 +162,6 @@ impl std::fmt::Display for LockError {
     }
 }
 
-/// The round files under one data dir.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Store {
     data_dir: PathBuf,

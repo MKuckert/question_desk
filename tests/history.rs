@@ -1,14 +1,9 @@
-//! History: finished rounds, newest first, read-only; Awaiting Pickup rounds can be
-//! reopened.
-
 mod common;
 
 use common::*;
 use question_desk::{desk::HistoryEntry, format::Outcome, store};
 use serde_json::json;
 
-/// Opens `round` with a call that is dropped at once, so its result will be Awaiting
-/// Pickup; leaves the round selected.
 async fn orphaned(h: &Harness, round: serde_json::Value) {
     let ticket = round["ticket"].as_str().unwrap().to_owned();
     let agent = h.agent().await;

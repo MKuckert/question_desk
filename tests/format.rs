@@ -1,5 +1,3 @@
-//! Snapshot tests for the text the Agent receives (secondary seam).
-
 use question_desk::format::{self, Outcome, QuestionResult, RoundResult};
 
 fn q(question: &str, answer: Option<&str>, note: Option<&str>) -> QuestionResult {
@@ -188,8 +186,6 @@ fn backslashes_in_one_line_answers_are_escaped_too() {
 
 #[test]
 fn whitespace_around_line_breaks_in_a_note_does_not_break_the_text() {
-    // Trailing whitespace before a line break has no Markdown representation and used to
-    // panic. Windows line ends keep the lines in one paragraph; a lone `\r` breaks a line.
     let r = round(
         Outcome::Submitted,
         vec![q(

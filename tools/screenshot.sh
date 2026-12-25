@@ -39,7 +39,6 @@ while [[ "${1:-}" == "-o" || "${1:-}" == "-d" || "${1:-}" == "-s" ]]; do
   esac
   shift 2
 done
-# The app ignores a relative XDG_DATA_HOME and would use the real data dir instead.
 if [[ -n "$DATA" && "$DATA" != /* ]]; then
   DATA="$PWD/$DATA"
 fi
@@ -57,7 +56,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The first on-screen, normal-layer window of the given process.
 cat >"$WORK/winid.swift" <<'EOF'
 import CoreGraphics
 let pid = Int(CommandLine.arguments[1])!
@@ -88,8 +86,6 @@ if [[ "$("$WORK/locked")" == "locked" ]]; then
   exit 1
 fi
 
-# The app rejects `port = 0`, so ask the OS for a free port. Another process could take it
-# before the app binds it; the app then logs the error and the readiness check below fails.
 PORT="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 URL="http://127.0.0.1:$PORT/mcp"
 mkdir -p "$WORK/config/question-desk" "$WORK/home"
@@ -122,7 +118,6 @@ if ! server_up || ! grep -q "listening on $URL" "$WORK/app.log"; then
 fi
 
 if [[ $# -gt 0 ]]; then
-  # The demo client blocks until its rounds are answered; it is stopped on exit.
   "$ROOT/target/release/demo-client" --url "$URL" "$@" >"$WORK/demo.log" 2>&1 &
   PIDS+=($!)
 fi
@@ -138,7 +133,6 @@ if [[ -z "$ID" ]]; then
   exit 1
 fi
 
-# Give new rounds time to arrive and render.
 sleep 2
 # screencapture warns "sandbox_extension_issue_file failed" inside nono; that is harmless,
 # so its output is shown only when the capture fails.

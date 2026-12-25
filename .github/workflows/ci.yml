@@ -1,16 +1,10 @@
 name: CI
 
-# Pushes and pull requests test on Linux only: macOS and Windows runners can
-# queue for a long time. All platforms are tested three times a day (skipped
-# when the commit already passed on all of them), on manual runs, and by the
-# release workflow, which calls this one before building. A scheduled macOS
-# job that fails or finds no runner does not fail the run.
 on:
   push:
     branches: [main]
   pull_request:
-  # Three slots, so a commit whose macOS job found no runner gets another
-  # try. Later slots test nothing once a run passed everywhere.
+  # GitHub often has no macOS runner free: a later slot retries a commit that got none.
   schedule:
     - cron: "17 3 * * *"
     - cron: "17 9 * * *"
@@ -46,9 +40,6 @@ jobs:
           components: rustfmt
       - run: cargo fmt --check
 
-  # Picks the platforms to test on. A scheduled run asks the API whether this
-  # commit already has a successful all-platform run (scheduled or manual) and
-  # tests nothing if so.
   plan:
     runs-on: ubuntu-latest
     permissions:
@@ -102,7 +93,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The same platforms the release workflow builds for.
         os: ${{ fromJSON(needs.plan.outputs.os) }}
     steps:
       - uses: actions/checkout@v4

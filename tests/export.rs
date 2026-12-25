@@ -1,5 +1,3 @@
-//! Exporting a single round as Markdown; the JSON export is the stored file.
-
 mod common;
 
 use common::*;
@@ -235,8 +233,6 @@ async fn the_json_export_is_the_stored_file() {
 
 #[test]
 fn headers_that_cannot_be_emphasised_do_not_break_the_export() {
-    // Agents may send any header; an empty one or one with surrounding whitespace has
-    // no Markdown emphasis and used to panic the app.
     for header in ["", "  ", " Database\t", "Data\nbase\r"] {
         let mut round = storage_round(Status::Answered);
         round.questions[0].header = header.to_owned();

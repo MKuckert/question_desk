@@ -1,6 +1,3 @@
-//! Exporting one Question Round, open or finished: Markdown for reading, JSON (the stored
-//! file) for tools.
-
 use jiff::tz::TimeZone;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
@@ -122,7 +119,6 @@ fn emphasis(text: &str) -> Vec<Event<'static>> {
     ]
 }
 
-/// A bullet list; items with `Some(checked)` get a task list marker.
 fn list(events: &mut Vec<Event<'static>>, items: impl Iterator<Item = (Option<bool>, String)>) {
     let items: Vec<_> = items.collect();
     if items.is_empty() {

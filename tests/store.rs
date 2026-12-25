@@ -1,5 +1,3 @@
-//! The round file format: one JSON file per Question Round (ADR 0007).
-
 use question_desk::{
     schema::{Question, QuestionOption},
     store::{self, DraftAnswer, LoadError, Status, Store, StoredRound},
@@ -177,7 +175,6 @@ fn a_finished_round_without_finished_at_is_still_readable() {
 fn a_failed_save_leaves_no_temp_file() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::new(dir.path());
-    // A directory in the file's place makes the rename fail after the temp file is written.
     std::fs::create_dir_all(store.path_of("db-1").join("blocker")).unwrap();
     assert!(store.save(&round("db-1")).is_err());
     let mut names: Vec<String> = std::fs::read_dir(store.rounds_dir())

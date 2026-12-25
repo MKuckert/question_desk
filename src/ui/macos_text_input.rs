@@ -1,4 +1,4 @@
-//! macOS: make the system Character Viewer (emoji picker) work with eframe 0.37 / winit 0.30.
+//! macOS: make the system Character Viewer (emoji picker) work with winit 0.30.
 //!
 //! 1. winit's menu bar has no Edit menu, so Ctrl+Cmd+Space has nothing to trigger.
 //!    We add Edit → "Emoji & Symbols" bound to `orderFrontCharacterPalette:`.
@@ -32,7 +32,6 @@ pub fn install(ctx: &egui::Context) {
     wrap_insert_text();
 }
 
-/// Text inserted by the Character Viewer since the last call.
 pub fn take_pending() -> Vec<String> {
     std::mem::take(&mut PENDING.lock().unwrap())
 }

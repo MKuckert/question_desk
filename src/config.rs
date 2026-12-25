@@ -10,15 +10,12 @@ use crate::{
     store,
 };
 
-/// Finished rounds are pruned this many days after they finished, unless configured.
 pub const DEFAULT_RETENTION_DAYS: u32 = 90;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    /// Address or name the MCP server listens on.
     pub host: String,
-    /// Port the MCP server listens on.
     pub port: u16,
     /// If set, clients must send `Authorization: Bearer <token>`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -28,7 +25,6 @@ pub struct Config {
     /// Where rounds are stored; the XDG data dir if unset. May start with `~/`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<PathBuf>,
-    /// Whether rounds are written to `data_dir` at all.
     pub persistence: bool,
 }
 

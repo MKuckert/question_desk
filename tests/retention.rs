@@ -1,6 +1,3 @@
-//! The user's control over stored rounds: retention, `data_dir`, the persistence switch,
-//! and deleting rounds (ADR 0007).
-
 mod common;
 
 use std::path::Path;
@@ -14,8 +11,6 @@ use question_desk::{
 };
 use serde_json::json;
 
-/// A stored round with Ticket `ticket` that finished `finished_days_ago` days ago, or is
-/// still open if `None`.
 fn stored(ticket: &str, finished_days_ago: Option<i64>) -> StoredRound {
     let days_ago = |d: i64| jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * d);
     StoredRound {
@@ -44,8 +39,6 @@ fn stored(ticket: &str, finished_days_ago: Option<i64>) -> StoredRound {
     }
 }
 
-/// A data dir with rounds finished 100 and 10 days ago, an open one from long ago and a
-/// broken file.
 fn aged_store(dir: &Path) {
     let store = Store::new(dir);
     store.save(&stored("old", Some(100))).unwrap();
@@ -220,7 +213,6 @@ async fn loading_at_startup_rewrites_no_file() {
     let compact = serde_json::to_string(&value).unwrap();
     std::fs::write(store.path_of("old"), &compact).unwrap();
 
-    // As at app startup (`main`).
     let desk = question_desk::desk::Desk::new(StorageSettings {
         persistence: true,
         data_dir: Some(data.path().to_owned()),
@@ -321,7 +313,6 @@ async fn without_a_store_nothing_is_prunable() {
     let h = start_in(data.path()).await;
     assert_eq!(h.desk.prunable(5), 2);
 
-    // Closing gives up the store but keeps the rounds in memory.
     h.desk.close();
     assert!(!h.desk.is_persistent());
     assert_eq!(h.desk.prunable(5), 0);

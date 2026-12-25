@@ -1,37 +1,20 @@
-//! How the header's round details fit the width left of the header buttons.
-//!
-//! The buttons on the right always get their space. The details on the left give way in a fixed
-//! order until they fit: the times go first, then the "Agent disconnected" text (its icon and
-//! tooltip stay), then the "Question Desk" wordmark; then the session and the round title are
-//! shortened with "…", the session first; then the session goes, and the title takes what is
-//! left. Widths include the spacing after each item.
-
-/// Below this header width, the buttons on the right take less room too (see `top_bar_actions`).
 pub const COMPACT_BELOW: f32 = 720.0;
 
-/// The session and title keep at least this much before the next step applies.
 const MIN_SESSION: f32 = 80.0;
 const MIN_TITLE: f32 = 120.0;
-/// Below this, a shortened title would be little more than "…", so it is left out.
 const MIN_VISIBLE: f32 = 40.0;
 
-/// The natural widths of the header's round details.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Widths {
-    /// Always shown: the sidebar toggle, the logo and the "/" separator.
     pub fixed: f32,
     pub wordmark: f32,
     pub session: f32,
-    /// `0.0` for a round without a title.
     pub title: f32,
     pub times: f32,
-    /// The warning icon, always shown while the Agent is disconnected; else `0.0`.
     pub warning_icon: f32,
-    /// The "Agent disconnected" text; `0.0` while connected.
     pub warning_text: f32,
 }
 
-/// What the header shows; `session` and `title` are the widths they may take.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Plan {
     pub wordmark: bool,
@@ -79,7 +62,6 @@ pub fn plan(available: f32, w: Widths) -> Plan {
         return plan;
     }
 
-    // Shorten the session, then the title, each down to its minimum.
     let session = (rest - w.title).clamp(MIN_SESSION.min(w.session), w.session);
     if session + w.title <= rest {
         plan.session = Some(session);
@@ -92,7 +74,6 @@ pub fn plan(available: f32, w: Widths) -> Plan {
         return plan;
     }
 
-    // Without the session, the title takes what is left.
     plan.session = None;
     plan.title = plan
         .title
@@ -119,7 +100,6 @@ mod tests {
         w.fixed + w.wordmark + w.session + w.title + w.times + w.warning_icon + w.warning_text
     }
 
-    /// The width the plan's items take.
     fn used(p: Plan, w: Widths) -> f32 {
         w.fixed
             + w.warning_icon

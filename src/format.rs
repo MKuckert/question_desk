@@ -1,5 +1,3 @@
-//! Turns a finished Question Round into what the Agent receives.
-
 use pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 
 use crate::schema::{Annotation, Output, Status};
@@ -24,7 +22,6 @@ pub struct QuestionResult {
     pub note: Option<String>,
 }
 
-/// The `structuredContent` of a finished round.
 pub fn structured(result: &RoundResult) -> Output {
     let questions = &result.questions;
     Output {
@@ -102,7 +99,6 @@ pub fn text(result: &RoundResult) -> String {
     }
 }
 
-/// Answers and Notes longer than this switch the round to the block shape.
 const MAX_ONE_LINE_LEN: usize = 100;
 
 fn needs_blocks(result: &RoundResult) -> bool {
@@ -114,7 +110,6 @@ fn needs_blocks(result: &RoundResult) -> bool {
         .any(|text| text.contains('\n') || text.chars().count() > MAX_ONE_LINE_LEN)
 }
 
-/// One `## question` section per Question with its Answer and Note.
 fn blocks(result: &RoundResult) -> String {
     let intro = match result.outcome {
         Outcome::Submitted => {

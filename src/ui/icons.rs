@@ -26,14 +26,12 @@ pub const THEME_DARK: ImageSource<'static> = include_image!("../../assets/icons/
 pub const THEME_SYSTEM: ImageSource<'static> =
     include_image!("../../assets/icons/palette-day-night-iec.svg");
 
-/// An icon at `size` points, tinted `color`.
 pub fn icon(source: ImageSource<'static>, size: f32, color: Color32) -> egui::Image<'static> {
     egui::Image::new(source)
         .fit_to_exact_size(egui::vec2(size, size))
         .tint(color)
 }
 
-/// An icon for a button, tinted with the button's text color by the button theme.
 pub fn button_icon(source: ImageSource<'static>) -> egui::Image<'static> {
     egui::Image::new(source).fit_to_exact_size(egui::vec2(16.0, 16.0))
 }

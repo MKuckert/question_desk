@@ -1,6 +1,3 @@
-//! The primary seam: a headless Question Desk. The Agent side is driven by a real rmcp
-//! client over HTTP, the user side by the `desk` user intents.
-
 mod common;
 
 use common::*;

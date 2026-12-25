@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::descriptions::{ask, output, wait};
 
-/// Longest Ticket we accept. Tickets are short ids, not text.
 pub const MAX_TICKET_LEN: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -96,7 +95,6 @@ const MISSING_TICKET: &str = "`ticket` is required: choose a short unique id for
      e.g. `db-choice-7f3`, and reuse it to pick up the answers if the call is dropped";
 
 impl AskInput {
-    /// Checks everything serde cannot; the message tells the Agent what to fix.
     pub fn validate(&self) -> Result<(), String> {
         validate_ticket(&self.ticket)?;
         validate_questions(&self.questions)

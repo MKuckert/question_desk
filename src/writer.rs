@@ -1,7 +1,3 @@
-//! The one thread that writes round files. The desk sends it writes and removals while
-//! holding its state lock, so the channel carries them in the order the changes happened
-//! and no caller (UI, Agent call) waits for the disk.
-
 use std::{
     collections::HashMap,
     sync::mpsc::{self, RecvTimeoutError},
@@ -11,32 +7,21 @@ use std::{
 
 use crate::store::{Store, StoreLock, StoredRound};
 
-/// How often the writer calls its `tick`, e.g. to send due drafts.
 const TICK: Duration = Duration::from_millis(250);
 
-/// How long a failed write rests before it is tried again.
 const RETRY_DELAY: Duration = Duration::from_secs(5);
 
-/// Sends jobs to the writer thread; the thread ends once every `Writer` is dropped and
-/// the jobs sent so far are done.
 #[derive(Clone)]
 pub(crate) struct Writer {
     jobs: mpsc::Sender<Job>,
 }
 
 enum Job {
-    /// A change to the file of the round with this id.
     Change(String, Change),
-    /// Replies how many rounds' latest state still cannot be written, once every job sent
-    /// before is done and failed ones were tried again.
     Flush(mpsc::Sender<usize>),
 }
 
 impl Writer {
-    /// Starts the writer thread for `store`. The thread holds `lock` until it ends, so no
-    /// other Question Desk takes the data dir while a write may still happen (see
-    /// [`Writer::close`]). It calls `tick` every quarter second; `tick` may lock the desk
-    /// state, so never wait for a [`Writer::flush`] while holding it.
     pub(crate) fn spawn(
         store: Store,
         lock: StoreLock,
@@ -53,9 +38,6 @@ impl Writer {
         (Self { jobs }, thread)
     }
 
-    /// Lets the writer finish the jobs sent so far and waits until its thread has ended
-    /// and released the data dir. Clones still held elsewhere keep it running until they
-    /// are dropped, too.
     pub(crate) fn close(self, thread: JoinHandle<()>) {
         drop(self.jobs);
         if thread.join().is_err() {
@@ -71,8 +53,6 @@ impl Writer {
         self.send(Job::Change(id, None));
     }
 
-    /// Waits until every job sent so far is done, failed ones tried once more, and returns
-    /// how many rounds' latest state could still not be written (or removed).
     pub(crate) fn flush(&self) -> usize {
         let (reply, answer) = mpsc::channel();
         self.send(Job::Flush(reply));
@@ -86,11 +66,9 @@ impl Writer {
     }
 }
 
-/// A write (`Some`) or removal (`None`) of one round's file.
 type Change = Option<Box<StoredRound>>;
 
 fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
-    // The latest change per round id that failed, until it or a later one succeeds.
     let mut failed: HashMap<String, Change> = HashMap::new();
     let mut failed_at = Instant::now();
     let mut next_tick = Instant::now() + TICK;
@@ -101,7 +79,6 @@ fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
                 let _ = reply.send(failed.len());
             }
             Ok(Job::Change(id, change)) => {
-                // This change supersedes an older failed one on the same file.
                 failed.remove(&id);
                 if !apply(store, &id, &change) {
                     failed.insert(id, change);
@@ -122,12 +99,10 @@ fn run(store: &Store, inbox: &mpsc::Receiver<Job>, mut tick: impl FnMut()) {
     }
 }
 
-/// Tries the failed changes again; those that fail again stay.
 fn retry(store: &Store, failed: &mut HashMap<String, Change>) {
     failed.retain(|id, change| !apply(store, id, change));
 }
 
-/// Carries out one change; logs and returns `false` if it failed.
 fn apply(store: &Store, id: &str, change: &Change) -> bool {
     let (result, action) = match change {
         Some(round) => (store.save(round), "save"),

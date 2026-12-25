@@ -1,15 +1,9 @@
-//! Persisted Question Rounds through the headless Question Desk on a temp data dir. A
-//! "restart" drops desk and server (flushing like a quit) and starts new ones on the
-//! same dir.
-
 mod common;
 
 use common::*;
 use question_desk::desk::Step;
 use serde_json::json;
 
-/// Quits the app: drafts are flushed and the data dir released, then desk and server go
-/// away.
 fn quit(h: Harness) {
     h.desk.close();
     drop(h);
@@ -62,7 +56,6 @@ async fn drafts_are_written_about_a_second_after_the_first_unsaved_edit() {
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
     let file = dir.path().join("rounds").join("db-1.json");
-    // The writer thread writes the new round shortly; drafts only after a rest.
     while !file.exists() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -112,7 +105,6 @@ async fn the_agent_picks_up_a_result_submitted_before_the_restart() {
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
     ask.abort();
-    // The call is gone before the user submits: the result is Awaiting Pickup.
     h.disconnected("db-1").await;
     h.desk.toggle_option(1);
     h.desk.submit();
@@ -140,7 +132,6 @@ async fn corrupt_and_newer_files_are_skipped_and_left_untouched() {
 
     let h = start_in(dir.path()).await;
     assert!(h.desk.sessions().is_empty());
-    // A new round with the broken file's Ticket must not overwrite it.
     let agent = h.agent().await;
     let _ask =
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
@@ -165,7 +156,6 @@ async fn an_open_round_marked_delivered_is_skipped_and_its_ticket_stays_usable()
 
     let h = start_in(dir.path()).await;
     assert!(h.desk.sessions().is_empty(), "the file is skipped");
-    // Picking up its Ticket used to panic while holding the desk state lock.
     assert!(h.desk.pickup("t1", None).is_none());
     let agent = h.agent().await;
     let result = call(&agent, "wait_for_answers", json!({ "ticket": "t1" })).await;
@@ -189,7 +179,6 @@ async fn a_failed_write_is_tried_again_until_it_succeeds() {
         tokio::spawn(async move { call(&agent, "ask_user_question", db_round("db-1")).await });
     h.select("db-1").await;
     h.desk.flush();
-    // A directory in the file's place makes the write fail.
     let file = dir.path().join("rounds").join("db-1.json");
     std::fs::remove_file(&file).unwrap();
     std::fs::create_dir(&file).unwrap();
@@ -220,7 +209,6 @@ async fn a_second_desk_on_the_same_data_dir_keeps_its_rounds_in_memory() {
     let file = dir.path().join("rounds").join("db-1.json");
     assert!(!file.exists(), "the second desk writes nothing");
 
-    // Once the first one quits, the data dir is free for the next start.
     first.desk.close();
     drop(first);
     let third = start_in(dir.path()).await;

@@ -1,7 +1,3 @@
-//! Property tests for the Markdown the app writes from Agent and user text: the Markdown
-//! export of a round and the text the Agent receives. Whatever the text, writing it must
-//! not panic, and it must not break the document's structure.
-
 use jiff::tz::TimeZone;
 use proptest::prelude::*;
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
@@ -12,8 +8,6 @@ use question_desk::{
     store::{DraftAnswer, Status, StoredRound},
 };
 
-/// Short text built from pieces Markdown treats specially, whitespace and line breaks
-/// of every kind, and non-ASCII characters.
 fn text() -> impl Strategy<Value = String> {
     const PIECES: &[&str] = &[
         "a", "Word", " ", "  ", "\t", "\n", "\n\n", "\r", "\r\n", "*", "**", "_", "`", "```", "~",
@@ -31,7 +25,6 @@ fn option() -> impl Strategy<Value = QuestionOption> {
     })
 }
 
-/// A Question with its Answer: some of its Options selected and a Note.
 fn answered_question() -> impl Strategy<Value = (Question, DraftAnswer)> {
     (
         text(),
@@ -112,7 +105,6 @@ fn round_result() -> impl Strategy<Value = RoundResult> {
         })
 }
 
-/// The levels of the headings outside block quotes and lists, in order.
 fn top_level_headings(markdown: &str) -> Vec<HeadingLevel> {
     let mut depth = 0;
     let mut levels = Vec::new();
@@ -130,7 +122,6 @@ fn top_level_headings(markdown: &str) -> Vec<HeadingLevel> {
 }
 
 proptest! {
-    /// The export has the title heading and one section per Question, whatever the text.
     #[test]
     fn the_export_has_one_section_per_question(round in stored_round()) {
         let markdown = export::markdown(&round, &TimeZone::UTC);
@@ -139,16 +130,13 @@ proptest! {
         prop_assert_eq!(top_level_headings(&markdown), expected, "{}", markdown);
     }
 
-    /// The Agent's text never panics, in either shape.
     #[test]
     fn the_agent_text_can_always_be_written(result in round_result()) {
         format::text(&result);
     }
 
-    /// In the block shape, the Agent's text has one section per Question.
     #[test]
     fn the_agent_text_in_blocks_has_one_section_per_question(mut result in round_result()) {
-        // A multi-line Note switches the round to the block shape.
         result.questions[0].note = Some("line\nline".to_owned());
         let markdown = format::text(&result);
         let expected = vec![HeadingLevel::H2; result.questions.len()];

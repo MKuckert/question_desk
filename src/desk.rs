@@ -36,33 +36,22 @@ pub struct Desk {
 
 type Listener = Arc<dyn Fn(DeskEvent) + Send + Sync>;
 
-/// What the UI hears about changes it did not trigger itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeskEvent {
-    /// A new Question Round arrived.
     RoundOpened,
-    /// Anything else changed, e.g. an Agent connected or went away.
     Changed,
 }
 
 #[derive(Default)]
 struct State {
-    /// In arrival order.
     rounds: Vec<Round>,
-    /// The id of the selected round.
     selected: Option<String>,
-    /// Where rounds are persisted, fixed at startup; `None` keeps them in memory only.
     persist: Option<Persist>,
-    /// The data dir persistence is configured for but cannot use, e.g. because another
-    /// Question Desk uses it; until the UI took it.
     unavailable: Option<StorageUnavailable>,
-    /// The filter's terms; open rounds and History show only matching rounds.
     filter: Vec<String>,
 }
 
 struct Round {
-    /// Unique among all rounds, and the file name in the store: the Ticket, plus `@<n>`
-    /// when a later round reuses a released Ticket.
     id: String,
     ticket: String,
     session: String,
@@ -71,24 +60,17 @@ struct Round {
     answers: Vec<Draft>,
     step: Step,
     result: watch::Sender<Option<RoundResult>>,
-    /// One clone per live [`Attachment`]; the count tells whether an Agent is waiting.
     attached: Arc<()>,
     opened_at: SystemTime,
     finished_at: Option<SystemTime>,
-    /// When the result was first Delivered; `None` while open or Awaiting Pickup.
     delivered_at: Option<SystemTime>,
-    /// Whether the user has looked at the round yet.
     seen: bool,
-    /// Draft edits not written to the store yet, since this instant.
     dirty_since: Option<Instant>,
-    /// Agents asking for this Delivered round's result again; never persisted.
     redelivery: Option<Redelivery>,
 }
 
-/// What the user has entered for one Question so far.
 #[derive(Default)]
 struct Draft {
-    /// Indices of the selected Options, in Option order.
     selected: Vec<usize>,
     note: String,
 }
@@ -99,7 +81,6 @@ pub enum Step {
     Review,
 }
 
-/// One Agent Session in the sidebar, with its open rounds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionView {
     pub label: String,
@@ -111,16 +92,13 @@ pub struct RoundSummary {
     pub id: String,
     pub ticket: String,
     pub title: Option<String>,
-    /// Whether any Agent call is currently waiting for this round's result.
     pub connected: bool,
     pub answered: usize,
     pub total: usize,
     pub opened_at: SystemTime,
-    /// The user has not looked at this round yet.
     pub new: bool,
 }
 
-/// The selected round, as the UI shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundView {
     pub id: String,
@@ -145,13 +123,11 @@ pub struct FinishedView {
     pub can_reopen: bool,
 }
 
-/// A finished round in the History.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
     pub id: String,
     pub ticket: String,
     pub title: Option<String>,
-    /// The Agent Session label.
     pub session: String,
     pub outcome: Outcome,
     pub opened_at: SystemTime,
@@ -163,7 +139,6 @@ pub struct HistoryEntry {
 }
 
 impl RoundView {
-    /// Texts of the Questions that have no Answer yet.
     pub fn unanswered(&self) -> Vec<&str> {
         self.questions
             .iter()
@@ -200,7 +175,6 @@ pub struct OptionView {
     pub recommended: bool,
 }
 
-/// A Question's state in the step bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuestionState {
     Unanswered,
@@ -208,11 +182,9 @@ pub enum QuestionState {
     Current,
 }
 
-/// A call waiting for a round's result.
 pub struct Attachment {
     ticket: String,
     wait: Wait,
-    /// Counts this call as connected and identifies the round; released on drop. `None` for a Re-delivery Request.
     attached: Option<Arc<()>>,
     desk: Desk,
     title: Option<String>,
@@ -240,7 +212,6 @@ impl Attachment {
         &self.questions
     }
 
-    /// Whether this call waits for the user's decision on a Re-delivery Request.
     pub fn is_redelivery(&self) -> bool {
         matches!(self.wait, Wait::Redelivery { .. })
     }
@@ -254,7 +225,6 @@ impl Attachment {
     pub async fn finished(&mut self) -> Result<RoundResult, String> {
         match &mut self.wait {
             Wait::Result(result) => loop {
-                // A round is only deleted after it finished, so this sees its result.
                 drop(
                     result
                         .wait_for(Option::is_some)
@@ -265,10 +235,8 @@ impl Attachment {
                 if let Some(result) = self.desk.hand_over(attached, result) {
                     return Ok(result);
                 }
-                // Reopened in the meantime: wait for the re-submit.
             },
             Wait::Redelivery { decision, result } => {
-                // A deleted round's request is declined.
                 let deliver = decision
                     .wait_for(Option::is_some)
                     .await
@@ -287,27 +255,19 @@ impl Attachment {
 }
 
 enum Wait {
-    /// For the round's result.
     Result(watch::Receiver<Option<RoundResult>>),
-    /// For the user's decision on delivering a Delivered round's `result` again.
     Redelivery {
         decision: watch::Receiver<Option<bool>>,
         result: RoundResult,
     },
 }
 
-/// Agents asking for a Delivered round's result again, answered by one decision.
 struct Redelivery {
-    /// The requesting calls, in order, one per Agent.
     requesters: Vec<Requester>,
-    /// `Some(true)` to deliver again, `Some(false)` to decline.
     decision: watch::Sender<Option<bool>>,
-    /// When the user decided; the decision answers the `requesters` for
-    /// [`REDELIVERY_GRACE`] after that, and anyone else gets a new request.
     decided_at: Option<Instant>,
 }
 
-/// The MCP client making a call, from its `clientInfo`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Client {
     /// `clientInfo.name`: identifies the client.
@@ -322,12 +282,8 @@ impl Client {
     }
 }
 
-/// An Agent asking for a re-delivery.
 struct Requester {
-    /// Who asks, stable across `ask_user_question` and `wait_for_answers`: the client
-    /// name, as titles need not be unique and `wait_for_answers` carries no `source`.
     agent: String,
-    /// The Agent Session label to show, with the `source` if the call had one.
     label: String,
 }
 
@@ -341,7 +297,6 @@ impl Requester {
 }
 
 impl Redelivery {
-    /// Whether a call from `agent` gets this request's decision.
     fn answers(&self, agent: &str) -> bool {
         self.decided_at.is_none_or(|at| {
             at.elapsed() < REDELIVERY_GRACE && self.requesters.iter().any(|r| r.agent == agent)
@@ -349,16 +304,12 @@ impl Redelivery {
     }
 }
 
-/// The store rounds are written to, while this desk has it.
 struct Persist {
     store: Store,
-    /// Sent every change while the state is locked, so it writes them in order.
     writer: Writer,
-    /// The writer's thread; it keeps other Question Desks out of `store` until it ends.
     thread: std::thread::JoinHandle<()>,
 }
 
-/// Where and whether rounds are stored (see `config.toml`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageSettings {
     pub persistence: bool,
@@ -370,14 +321,11 @@ pub struct StorageSettings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageUnavailable {
     pub data_dir: PathBuf,
-    /// E.g. "another Question Desk uses it".
     pub reason: String,
 }
 
-/// A pending Re-delivery Request, as the UI shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RedeliveryView {
-    /// The Delivered round's id.
     pub id: String,
     pub ticket: String,
     /// The round's title, else its first question.
@@ -416,8 +364,6 @@ impl Desk {
             }
         };
         let loaded = store.load();
-        // The writer sends due drafts to itself; it holds the state weakly, so that
-        // dropping the desk ends it.
         let weak = Arc::downgrade(&desk.state);
         let (writer, thread) = Writer::spawn(store.clone(), store_lock, move || {
             if let Some(state) = weak.upgrade() {
@@ -449,7 +395,6 @@ impl Desk {
         let Some(expired) = self.expired(retention_days) else {
             return;
         };
-        // Decided under the deleting lock: a round reopened meanwhile is not pruned.
         let pruned = self.delete_where(expired);
         if pruned > 0 {
             log::info!("pruned {pruned} question round(s) finished over {retention_days} days ago");
@@ -464,8 +409,6 @@ impl Desk {
         self.lock().rounds.iter().filter(|r| expired(r)).count()
     }
 
-    /// Which rounds `retention_days` lets go: finished ones that finished longer ago.
-    /// `None` when nothing is pruned at all: with `0` (forever) or without a store.
     fn expired(&self, retention_days: u32) -> Option<impl Fn(&Round) -> bool + use<>> {
         if retention_days == 0 || !self.is_persistent() {
             return None;
@@ -478,23 +421,19 @@ impl Desk {
         })
     }
 
-    /// Deletes a round from memory and its file, even while persistence is off; an open
-    /// one is cancelled first, so its Agent receives `cancelled`.
+    /// An open round is cancelled first, so its Agent receives `cancelled`.
     pub fn delete(&self, id: &str) {
         self.delete_where(|r| r.id == id);
     }
 
-    /// Deletes all rounds, open and finished, of an Agent Session.
     pub fn delete_session(&self, label: &str) {
         self.delete_where(|r| r.session == label);
     }
 
-    /// Deletes all finished rounds.
     pub fn clear_history(&self) {
         self.delete_where(|r| !r.is_open());
     }
 
-    /// Deletes the rounds `doomed` picks, all under one lock; returns how many.
     fn delete_where(&self, doomed: impl Fn(&Round) -> bool) -> usize {
         let mut state = self.lock();
         let mut i = 0;
@@ -532,7 +471,6 @@ impl Desk {
         deleted
     }
 
-    /// Whether rounds are written to a store and so survive a quit.
     pub fn is_persistent(&self) -> bool {
         self.lock().persist.is_some()
     }
@@ -546,7 +484,6 @@ impl Desk {
             state.write_drafts(Duration::ZERO);
             state.persist.as_ref().map(|p| p.writer.clone())
         };
-        // Not under the lock: the writer's tick takes it.
         writer.map_or(0, |w| w.flush())
     }
 
@@ -560,7 +497,6 @@ impl Desk {
         };
         if let Some(Persist { writer, thread, .. }) = persist {
             writer.flush();
-            // The data dir is released only once the writer has ended: no write after it.
             writer.close(thread);
         }
     }
@@ -569,9 +505,6 @@ impl Desk {
         lock(&self.state)
     }
 
-    /// Takes the result of the finished round `attached` belongs to and marks the round
-    /// Delivered, in one step: the user cannot reopen it in between. `None` if it was
-    /// reopened, so the call waits for the re-submit.
     fn hand_over(
         &self,
         attached: &Arc<()>,
@@ -583,7 +516,6 @@ impl Desk {
             .iter()
             .position(|r| Arc::ptr_eq(&r.attached, attached))
         else {
-            // Deleted after it finished (an open round is cancelled first).
             return receiver.borrow().clone();
         };
         let result = state.rounds[i].result.borrow().clone()?;
@@ -594,7 +526,6 @@ impl Desk {
         Some(result)
     }
 
-    /// Registers the one listener (the UI) for changes from the Agent side.
     pub fn on_change(&self, listener: impl Fn(DeskEvent) + Send + Sync + 'static) {
         *self
             .listener
@@ -612,8 +543,6 @@ impl Desk {
             listener(event);
         }
     }
-
-    // ---- Agent side -------------------------------------------------------------------
 
     /// Opens a Question Round for a validated `ask_user_question` call, or reattaches to
     /// the round with the same Ticket if its Questions are identical.
@@ -645,7 +574,6 @@ impl Desk {
                 let requester = Requester::new(client.as_ref(), input.source.as_deref());
                 return Ok(state.request_redelivery(i, requester, self));
             }
-            // Delivered with other Questions: the Ticket is free for a new round.
         }
         let (result, _) = watch::channel(None);
         let id = state.new_id(&input.ticket);
@@ -725,8 +653,6 @@ impl Desk {
         self.decide_redelivery(id, false);
     }
 
-    /// Answers the calls waiting now, and for [`REDELIVERY_GRACE`] the next calls of the
-    /// listed Agents (one polling `wait_for_answers` may be between two calls).
     fn decide_redelivery(&self, id: &str, deliver: bool) {
         let mut state = self.lock();
         let Some(round) = state.rounds.iter_mut().find(|r| r.id == id) else {
@@ -740,8 +666,6 @@ impl Desk {
             request.decided_at = Some(Instant::now());
         }
     }
-
-    // ---- User side --------------------------------------------------------------------
 
     /// Open rounds grouped by Agent Session, in order of first arrival.
     pub fn sessions(&self) -> Vec<SessionView> {
@@ -816,7 +740,6 @@ impl Desk {
         self.lock().filter = search::terms(query);
     }
 
-    /// The filter's terms, for highlighting the hits (see [`search::highlights`]).
     pub fn filter_terms(&self) -> Vec<String> {
         self.lock().filter.clone()
     }
@@ -836,7 +759,6 @@ impl Desk {
         self.export(id).map(|round| store::to_json(&round))
     }
 
-    /// The selected round, open or finished, if any.
     pub fn current(&self) -> Option<RoundView> {
         let state = self.lock();
         let round = &state.rounds[state.selected_any()?];
@@ -905,7 +827,6 @@ impl Desk {
         })
     }
 
-    /// Selects the round with this id (see [`RoundSummary::id`]).
     pub fn select(&self, id: &str) {
         let mut state = self.lock();
         if let Some(round) = state.rounds.iter_mut().find(|r| r.id == id) {
@@ -914,7 +835,6 @@ impl Desk {
         }
     }
 
-    /// Clears the selection, back to the empty state.
     pub fn deselect(&self) {
         self.lock().selected = None;
     }
@@ -1024,7 +944,6 @@ impl Desk {
         self.finish(Outcome::Cancelled);
     }
 
-    /// Cancels every open round, e.g. when the user closes the window.
     pub fn cancel_all(&self) {
         let mut state = self.lock();
         let open: Vec<usize> = (0..state.rounds.len())
@@ -1037,7 +956,6 @@ impl Desk {
         state.selected = None;
     }
 
-    /// Delivers the selected round's result and shows the next open round.
     fn finish(&self, outcome: Outcome) {
         let mut state = self.lock();
         if let Some(i) = state.selected_index() {
@@ -1047,8 +965,6 @@ impl Desk {
         }
     }
 
-    /// Runs a draft edit on the selected open round; the store gets it within about
-    /// [`DRAFT_DELAY`].
     fn with_selected(&self, f: impl FnOnce(&mut Round)) {
         let mut state = self.lock();
         if let Some(round) = state.selected_round_mut() {
@@ -1075,13 +991,11 @@ impl State {
         });
     }
 
-    /// The selected round, open or finished.
     fn selected_any(&self) -> Option<usize> {
         let selected = self.selected.as_ref()?;
         self.rounds.iter().position(|r| &r.id == selected)
     }
 
-    /// The selected round if it is open: only open rounds take user input.
     fn selected_index(&self) -> Option<usize> {
         let selected = self.selected.as_ref()?;
         self.rounds
@@ -1097,13 +1011,10 @@ impl State {
         self.selected_index().map(|i| &mut self.rounds[i])
     }
 
-    /// The round that answers to `ticket`: the latest one asked with it.
     fn holder(&self, ticket: &str) -> Option<usize> {
         self.rounds.iter().rposition(|r| r.ticket == ticket)
     }
 
-    /// Adds `requester` to the Delivered round's Re-delivery Request, raising one if
-    /// there is none, and attaches the call to its decision.
     fn request_redelivery(
         &mut self,
         i: usize,
@@ -1116,7 +1027,6 @@ impl State {
             .as_ref()
             .is_some_and(|r| !r.answers(&requester.agent))
         {
-            // Decided too long ago, or without this Agent: the user is asked again.
             round.redelivery = None;
         }
         let event = if round.redelivery.is_some() {
@@ -1154,8 +1064,6 @@ impl State {
         (attachment, event)
     }
 
-    /// An id for a new round with `ticket`, used by no round in memory and no file.
-    ///
     /// Ids are compared ignoring case: on case-insensitive file systems (macOS, Windows)
     /// `db-1` and `DB-1` share a file, and the writer may not have created it yet.
     fn new_id(&self, ticket: &str) -> String {
@@ -1172,7 +1080,6 @@ impl State {
             .expect("some suffix is free")
     }
 
-    /// Sends round `i` to the writer, if there is a store.
     fn save(&mut self, i: usize) {
         let round = &mut self.rounds[i];
         round.dirty_since = None;
@@ -1181,7 +1088,6 @@ impl State {
         }
     }
 
-    /// Writes the drafts whose first unsaved edit is at least `delay` old.
     fn write_drafts(&mut self, delay: Duration) {
         let due: Vec<usize> = (0..self.rounds.len())
             .filter(|&i| {
@@ -1201,8 +1107,6 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
 }
 
 impl Round {
-    /// Whether all `terms` occur in the round: its title, Agent Session and Ticket, its
-    /// Questions and Options, and the Notes. Previews are not searched.
     fn matches(&self, terms: &[String]) -> bool {
         if terms.is_empty() {
             return true;
@@ -1271,7 +1175,6 @@ impl Round {
         }
     }
 
-    /// A round as it was stored; nothing is attached to it yet.
     fn restore(stored: StoredRound) -> Self {
         let answers = stored
             .questions
@@ -1370,7 +1273,6 @@ impl Round {
     }
 }
 
-/// The Answer is the selected labels; without a selection the Note is the Answer.
 fn question_result(question: &Question, draft: &Draft) -> QuestionResult {
     let note = draft.note.trim();
     let note = (!note.is_empty()).then(|| note.to_owned());
@@ -1393,7 +1295,6 @@ fn question_result(question: &Question, draft: &Draft) -> QuestionResult {
 
 const UNKNOWN_CLIENT: &str = "Unknown client";
 
-/// The Agent Session label: the client's display name, plus the call's `source`.
 fn session_label(client: Option<&Client>, source: Option<&str>) -> String {
     let client = client.map_or(UNKNOWN_CLIENT, Client::label);
     match source {

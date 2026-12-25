@@ -1,5 +1,3 @@
-//! The Question Desk window: renders the `desk` read model and dispatches user intents.
-
 mod grapheme;
 mod header;
 mod icons;
@@ -37,13 +35,9 @@ use icons::{button_icon, icon};
 use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS};
 
 const ZOOM_KEY: &str = "zoom_factor";
-/// Expands and collapses the History section.
 const HISTORY_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
-/// Focuses the filter field.
 const FILTER_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
-/// Below this width of the page the preview panel moves under the Options.
 const WIDE_LAYOUT: f32 = 720.0;
-/// The widest the page content gets.
 const PAGE_WIDTH: f32 = 960.0;
 
 /// Starts the MCP server with `config`, then the window, and blocks until it is closed. If
@@ -72,7 +66,6 @@ pub fn run(
             .with_min_inner_size([520.0, 400.0])
             .with_title("Question Desk")
             .with_icon(
-                // Rendered from `assets/app-icon/icon.svg` with `resvg -w 512`.
                 eframe::icon_data::from_png_bytes(include_bytes!("../../assets/app-icon/icon.png"))
                     .expect("bundled app icon is a valid PNG"),
             ),
@@ -127,7 +120,6 @@ pub fn run(
     )
 }
 
-/// The Option card under the mouse: Ticket, Question index, Option index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HoveredOption {
     ticket: String,
@@ -146,53 +138,33 @@ enum Dialog {
     Cancel,
     SubmitUnanswered,
     Close,
-    /// Quit although this many rounds could not be written to disk?
     CloseUnsaved(usize),
-    /// Delete the round with this id.
     DeleteRound(String),
-    /// Delete every round of the Agent Session with this label.
     DeleteSession(String),
     ClearHistory,
-    /// Save the settings form although its retention deletes finished rounds.
     SavePruning(u32),
 }
 
 struct App {
     desk: Desk,
     server: ServerControl,
-    /// The settings the server runs with.
     config: Config,
-    /// The storage settings the desk runs with: read at startup, applied by a restart.
     storage: StorageSettings,
-    /// Shown in the empty state: the MCP URL or why the server is not running.
     status: String,
-    /// Set by the desk when a new round arrives.
     attention: Arc<AtomicBool>,
-    /// The window was raised above others last frame and must go back to normal.
     restore_window_level: bool,
     sidebar_open: bool,
-    /// The History section is expanded; collapsed, only its header shows at the bottom.
     history_open: bool,
-    /// The History header's height last frame, separator included: reserved below the
-    /// open rounds so the header never runs into the window edge.
     history_header_height: f32,
-    /// The sidebar's filter query, as typed.
     filter: String,
-    /// The id of the round to export after this frame.
     export: Option<String>,
-    /// A message for the user, e.g. why an export failed, shown until dismissed.
     notice: Option<String>,
     dialog: Option<Dialog>,
-    /// The open settings dialog.
     settings: Option<SettingsForm>,
-    /// The user confirmed closing; let the next close request through.
     closing: bool,
-    /// The Option card under the mouse, for the preview panel.
     hovered_option: Option<HoveredOption>,
-    /// Focus change for the Note field, decided before egui handles Tab/Esc itself.
     note_focus: Option<NoteFocus>,
     markdown: CommonMarkCache,
-    /// Last seen zoom factor (`Cmd +/-`), saved with the window size.
     zoom: Option<f32>,
 }
 
@@ -208,7 +180,6 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        // Window size is persisted by eframe; the zoom we keep ourselves.
         if let Some(zoom) = self.zoom {
             storage.set_string(ZOOM_KEY, zoom.to_string());
         }
@@ -232,7 +203,6 @@ impl App {
         let redeliveries = self.desk.redeliveries();
         let history = self.desk.history();
         let round = self.desk.current();
-        // Only an open round takes answers; a finished one is shown read-only.
         let open_round = round.as_ref().filter(|r| r.finished.is_none());
 
         let p = theme::of(ui);
@@ -306,8 +276,6 @@ impl App {
         }
     }
 
-    /// Asks where to save the round and writes it there: JSON for a `.json` file name,
-    /// else Markdown.
     fn export_round(&mut self, id: &str) {
         let Some(round) = self.desk.export(id) else {
             return;
@@ -360,8 +328,6 @@ impl App {
         self.dialog.is_some() || self.settings.is_some() || self.notice.is_some()
     }
 
-    /// On a new round: bring the window to the front and ask for attention (dock bounce,
-    /// taskbar flash) without taking keyboard focus.
     fn request_attention(&mut self, ctx: &egui::Context) {
         if self.restore_window_level {
             ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
@@ -382,8 +348,6 @@ impl App {
         }
     }
 
-    /// With a store, open rounds survive the quit; without one, closing cancels them,
-    /// so the user confirms first. Changes that cannot be written are confirmed, too.
     fn handle_close_request(&mut self, ctx: &egui::Context) {
         if !ctx.input(|i| i.viewport().close_requested()) {
             return;
@@ -404,12 +368,8 @@ impl App {
         self.desk.close();
     }
 
-    // ---- Chrome ---------------------------------------------------------------------------
-
     fn top_bar(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
         ui.horizontal(|ui| {
-            // The buttons on the right get their space first; the round details on the left
-            // take what is left (see `header`).
             let compact = ui.available_width() < header::COMPACT_BELOW;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.top_bar_actions(ui, round, compact);
@@ -420,9 +380,6 @@ impl App {
         });
     }
 
-    /// The header's right side, laid out right to left: settings, theme, export, step. In a
-    /// `compact` header the export button is shorter and the question counter, which the step
-    /// bar also shows, is left out.
     fn top_bar_actions(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>, compact: bool) {
         let p = theme::of(ui);
         if ui
@@ -472,8 +429,6 @@ impl App {
         }
     }
 
-    /// The header's left side: sidebar toggle, logo, and the round's details, shortened or left
-    /// out as the width requires.
     fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
         let p = theme::of(ui);
         let start = ui.available_width();
@@ -538,7 +493,6 @@ impl App {
                 0.0
             },
         };
-        // Each width includes the spacing after its item; the last item needs none.
         let plan = header::plan(start + gap, widths);
 
         if plan.wordmark {
@@ -601,7 +555,6 @@ impl App {
             }
         });
         ui.add_space(SPACE_XS);
-        // Collapsed, the History header sits at the bottom; expanded, it takes the lower half.
         let history_header = self.history_header_height + SPACE_S;
         let open_height = if self.history_open {
             ui.available_height() * 0.5
@@ -615,7 +568,6 @@ impl App {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = SPACE_XS;
                 if sessions.is_empty() && redeliveries.is_empty() {
-                    // A nav entry, so a History round can be left for the empty state again.
                     let button = egui::Button::new(RichText::new("Nothing waiting").color(p.muted))
                         .selected(current.is_none())
                         .with_class(theme::NAV)
@@ -656,7 +608,6 @@ impl App {
         self.history_section(ui, history, current);
     }
 
-    /// Filters open rounds and History as the user types; Esc clears it.
     fn filter_field(&mut self, ui: &mut egui::Ui) {
         let response = ui.add(
             TextEdit::singleline(&mut self.filter)
@@ -664,8 +615,7 @@ impl App {
                 .hint_text(format!("Filter rounds ({}F)", cmd_symbol()))
                 .desired_width(f32::INFINITY),
         );
-        // egui drops the focus on Esc itself, so check the frame it was lost in too. The
-        // key is consumed: the shortcuts later this frame must not cancel the round.
+        // egui drops the focus on Esc itself, so check the frame it was lost in too.
         if (response.has_focus() || response.lost_focus())
             && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
@@ -675,7 +625,6 @@ impl App {
         self.desk.set_filter(&self.filter);
     }
 
-    /// The context menu of a round's sidebar entry.
     fn round_menu(&mut self, response: &egui::Response, id: &str, session: &str) {
         response.context_menu(|ui| {
             if ui.button("Export round…").clicked() {
@@ -695,7 +644,6 @@ impl App {
         self.history_open = !self.history_open;
     }
 
-    /// The History header, and the finished rounds below it when expanded.
     fn history_section(
         &mut self,
         ui: &mut egui::Ui,
@@ -759,7 +707,6 @@ impl App {
             });
     }
 
-    /// A Re-delivery Request: who wants which Delivered result again, and the decision.
     fn redelivery_banner(&mut self, ui: &mut egui::Ui, request: &RedeliveryView) {
         let p = theme::of(ui);
         card_frame(theme::tint(p.warn, 0.12), Stroke::new(1.0, p.warn)).show(ui, |ui| {
@@ -866,8 +813,6 @@ impl App {
         });
     }
 
-    // ---- Question page --------------------------------------------------------------------
-
     fn question_page(&mut self, ui: &mut egui::Ui, round: &RoundView, index: usize) {
         let p = theme::of(ui);
         let question = &round.questions[index];
@@ -942,7 +887,6 @@ impl App {
         }
     }
 
-    /// The preview of the hovered Option, else of the first selected one that has one.
     fn preview(&self, round: &RoundView, question: &QuestionView, index: usize) -> Option<String> {
         let hovered = self
             .hovered_option
@@ -1020,10 +964,6 @@ impl App {
         }
     }
 
-    // ---- Finished round -------------------------------------------------------------------
-
-    /// A finished round, read-only: every Question with all its Options, the chosen ones
-    /// marked, and the Notes.
     fn finished_page(&mut self, ui: &mut egui::Ui, round: &RoundView, finished: &FinishedView) {
         let p = theme::of(ui);
         ui.horizontal_wrapped(|ui| {
@@ -1133,7 +1073,6 @@ impl App {
             (None, _) => {
                 ui.label(RichText::new("Unanswered").italics().color(p.warn));
             }
-            // Without a selection, the Note is the Answer.
             (Some(answer), false) => {
                 ui.label(marked(
                     ui,
@@ -1148,8 +1087,6 @@ impl App {
             ui.label(marked(ui, &format!("Note: {note}"), body_font(ui), p.muted));
         }
     }
-
-    // ---- Review page ----------------------------------------------------------------------
 
     fn review_page(&mut self, ui: &mut egui::Ui, round: &RoundView) {
         let p = theme::of(ui);
@@ -1235,8 +1172,6 @@ impl App {
         }
     }
 
-    // ---- Keyboard -------------------------------------------------------------------------
-
     fn shortcuts(&mut self, ctx: &egui::Context, round: &RoundView) {
         if self.modal_open() || ctx.memory(|m| m.has_focus(filter_id())) {
             return;
@@ -1277,7 +1212,6 @@ impl App {
             self.dialog = Some(Dialog::Cancel);
             return;
         }
-        // Enter accepts the Recommendation only while nothing is selected or noted.
         let question = &round.questions[index];
         let accepts = question.answer.is_none()
             && (question.recommendation_text.is_some()
@@ -1304,9 +1238,9 @@ impl App {
         }
     }
 
-    /// Tab moves into the Note and Esc leaves it. egui would otherwise move focus to
-    /// the next widget on Tab, and clear focus on Esc before `shortcuts` can tell that
-    /// Esc was meant for the Note rather than for cancelling the round.
+    /// egui would otherwise move focus to the next widget on Tab, and clear focus on Esc
+    /// before `shortcuts` can tell that Esc was meant for the Note rather than for
+    /// cancelling the round.
     fn take_note_keys(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         if self.modal_open() || ctx.memory(|m| m.has_focus(filter_id())) {
             return;
@@ -1329,8 +1263,6 @@ impl App {
             self.note_focus = Some(focus);
         }
     }
-
-    // ---- Dialogs --------------------------------------------------------------------------
 
     fn dialogs(&mut self, ctx: &egui::Context, round: Option<&RoundView>) {
         let Some(dialog) = self.dialog.clone() else {
@@ -1446,7 +1378,6 @@ impl App {
                         decision = Some(false);
                     }
                 });
-                // Enter confirms only the harmless dialog; cancelling needs a click.
                 if dialog == Dialog::SubmitUnanswered && ui.input(|i| i.key_pressed(Key::Enter)) {
                     decision = Some(true);
                 }
@@ -1480,8 +1411,6 @@ impl App {
         }
     }
 
-    // ---- Settings -------------------------------------------------------------------------
-
     fn open_settings(&mut self) {
         self.settings = Some(SettingsForm::new(&self.config));
     }
@@ -1492,7 +1421,6 @@ impl App {
         };
         let mut decision = None;
         let mut clear_history = false;
-        // A confirmation on top of the settings gets the keys.
         let confirming = self.dialog.is_some();
         let style = ctx.global_style();
         let frame = Frame::window(&style).inner_margin(theme::SPACE_L + theme::SPACE_S);
@@ -1659,14 +1587,11 @@ impl App {
         }
     }
 
-    /// Saves the settings form once the user confirmed that its retention deletes
-    /// `retention_days`' worth of finished rounds; closes it if that worked.
     fn save_settings_confirmed(&mut self, retention_days: u32) {
         let Some(mut form) = self.settings.take() else {
             return;
         };
         let close = match form.config() {
-            // The form cannot change under the confirmation; this guards against it anyway.
             Ok(config) if config.retention_days == retention_days => {
                 self.apply_settings(&mut form, config)
             }
@@ -1677,9 +1602,6 @@ impl App {
         }
     }
 
-    /// Saves the form's settings, after asking first if its retention deletes finished
-    /// rounds. Returns whether the dialog may close; otherwise `form.error` says why not,
-    /// or a confirmation is up.
     fn save_settings(&mut self, form: &mut SettingsForm) -> bool {
         let config = match form.config() {
             Ok(config) => config,
@@ -1695,8 +1617,6 @@ impl App {
         self.apply_settings(form, config)
     }
 
-    /// Restarts the server with `config`, writes it to the config file and, once saved,
-    /// prunes by its retention. Returns whether the dialog may close.
     fn apply_settings(&mut self, form: &mut SettingsForm, config: Config) -> bool {
         let server_changed = (&config.host, config.port, &config.bearer_token)
             != (
@@ -1719,8 +1639,6 @@ impl App {
         match config::save(&config) {
             Ok(path) => {
                 log::info!("saved settings to {}", path.display());
-                // Storage settings wait for the restart; the retention applies at once,
-                // but only once saved: a failed save deletes nothing.
                 self.desk.prune(config.retention_days);
                 true
             }
@@ -1734,7 +1652,6 @@ impl App {
     }
 }
 
-/// The settings dialog's fields, as typed.
 struct SettingsForm {
     host: String,
     port: String,
@@ -1742,9 +1659,7 @@ struct SettingsForm {
     show_token: bool,
     persistence: bool,
     retention_days: String,
-    /// Empty for the default data dir.
     data_dir: String,
-    /// Why the last save failed.
     error: Option<String>,
 }
 
@@ -1766,7 +1681,6 @@ impl SettingsForm {
         }
     }
 
-    /// The config the fields describe, or what is wrong with them.
     fn config(&self) -> Result<Config, String> {
         let port = self
             .port
@@ -1796,7 +1710,6 @@ impl SettingsForm {
     }
 }
 
-/// The empty state's line for the outcome of starting the server.
 fn server_status(started: Result<String, String>) -> String {
     match started {
         Ok(url) => {
@@ -1810,7 +1723,6 @@ fn server_status(started: Result<String, String>) -> String {
     }
 }
 
-/// Whether `host` is reachable from this machine only.
 fn is_loopback(host: &str) -> bool {
     let host = host.trim();
     host.eq_ignore_ascii_case("localhost")
@@ -1821,7 +1733,6 @@ fn is_loopback(host: &str) -> bool {
             .is_ok_and(|ip| ip.is_loopback())
 }
 
-/// `path` with the home directory shown as `~`.
 fn home_relative(path: &std::path::Path) -> String {
     directories::BaseDirs::new()
         .and_then(|d| {
@@ -1832,7 +1743,6 @@ fn home_relative(path: &std::path::Path) -> String {
         .unwrap_or_else(|| path.display().to_string())
 }
 
-/// The page content: centered and at most `PAGE_WIDTH` wide, so long lines stay readable.
 fn page_column(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     let side = ((ui.available_width() - PAGE_WIDTH) / 2.0).max(SPACE_L * 2.0);
     let rect = ui
@@ -1849,7 +1759,6 @@ fn card_frame(fill: Color32, stroke: Stroke) -> Frame {
         .inner_margin(SPACE_M)
 }
 
-/// A full-width card that reacts to the mouse; `style` maps "hovered" to fill and border.
 fn clickable_card(
     ui: &mut egui::Ui,
     style: impl Fn(bool) -> (Color32, Stroke),
@@ -1911,7 +1820,6 @@ fn option_card(
     )
 }
 
-/// A radio dot or checkbox, painted in the accent when selected.
 fn selection_mark(ui: &mut egui::Ui, multi_select: bool, selected: bool) {
     let p = theme::of(ui);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::hover());
@@ -1934,7 +1842,6 @@ fn selection_mark(ui: &mut egui::Ui, multi_select: bool, selected: bool) {
     }
 }
 
-/// A key, e.g. the digit that selects an Option, styled as a key cap.
 fn key_badge(ui: &mut egui::Ui, key: &str) {
     let p = theme::of(ui);
     Frame::new()
@@ -1951,8 +1858,6 @@ fn key_badge(ui: &mut egui::Ui, key: &str) {
         });
 }
 
-/// The keyboard shortcuts of the current step: key caps with a short label, wrapping in narrow
-/// windows.
 fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
     let cmd = cmd_symbol();
     let hints: &[(&str, &str)] = match step {
@@ -2007,7 +1912,6 @@ fn preview_panel(ui: &mut egui::Ui, preview: Option<&str>) {
     });
 }
 
-/// A sidebar entry: title, progress and age, flag for disconnected rounds.
 fn round_entry(ui: &egui::Ui, round: &RoundSummary, selected: bool) -> egui::text::LayoutJob {
     use egui::text::{LayoutJob, TextFormat};
     let p = theme::of(ui);
@@ -2037,12 +1941,10 @@ fn round_entry(ui: &egui::Ui, round: &RoundSummary, selected: bool) -> egui::tex
     job
 }
 
-/// The "New" badge of a round the user has not looked at, laid out inside its sidebar entry.
 fn new_badge(ui: &egui::Ui) -> egui::Atom<'static> {
     badge(ui, "New", theme::of(ui).accent)
 }
 
-/// A filled badge with `text`, laid out inside a sidebar entry.
 fn badge(ui: &egui::Ui, text: &str, fill: Color32) -> egui::Atom<'static> {
     let p = theme::of(ui);
     let galley = ui.painter().layout_no_wrap(
@@ -2058,7 +1960,6 @@ fn badge(ui: &egui::Ui, text: &str, fill: Color32) -> egui::Atom<'static> {
     })
 }
 
-/// A History entry: title, Agent Session, and when the round finished.
 fn history_entry(ui: &egui::Ui, entry: &HistoryEntry, selected: bool) -> egui::text::LayoutJob {
     use egui::text::{LayoutJob, TextFormat};
     let p = theme::of(ui);
@@ -2084,7 +1985,6 @@ fn history_entry(ui: &egui::Ui, entry: &HistoryEntry, selected: bool) -> egui::t
     job
 }
 
-/// "answered" or "cancelled", as in "answered 14:50".
 fn outcome_verb(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::Submitted => "answered",
@@ -2111,7 +2011,6 @@ fn cmd_symbol() -> &'static str {
     }
 }
 
-/// "just now", "5 min ago", "2 h ago".
 fn age(since: SystemTime) -> String {
     let secs = since.elapsed().map(|d| d.as_secs()).unwrap_or(0);
     match secs {
@@ -2125,7 +2024,6 @@ fn filter_id() -> egui::Id {
     egui::Id::unique("filter")
 }
 
-/// Where the frame's filter terms are kept for [`marked`].
 fn filter_terms_id() -> egui::Id {
     egui::Id::unique("filter-terms")
 }
@@ -2134,7 +2032,6 @@ fn body_font(ui: &egui::Ui) -> FontId {
     egui::TextStyle::Body.resolve(ui.style())
 }
 
-/// `text` in `font` and `color`, with the hits of the filter terms highlighted.
 fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
     use egui::text::{LayoutJob, TextFormat};
     let terms: Vec<String> = ui
@@ -2160,8 +2057,6 @@ fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text
     job
 }
 
-/// The theme switcher: System, Dark, Light (laid out right to left).
-/// A one-line label that takes at most `width`, shortened with "…" (full text on hover).
 fn truncated_label(ui: &mut egui::Ui, text: RichText, width: f32) {
     ui.allocate_ui_with_layout(
         egui::vec2(width.max(0.0), ui.available_height()),

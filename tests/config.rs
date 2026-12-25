@@ -1,5 +1,3 @@
-//! The config file and restarting the server with new settings.
-
 use std::{
     io::{Read as _, Write as _},
     net::TcpStream,
@@ -118,7 +116,6 @@ fn the_written_file_reads_back() {
     assert!(!text.contains("bearer_token"), "{text}");
 }
 
-/// The HTTP status of a bare POST to `/mcp` on `port`.
 fn post_status(port: u16, token: &str) -> u16 {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(

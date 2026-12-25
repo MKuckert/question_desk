@@ -1,5 +1,3 @@
-//! Times as the user reads them: local clock time, with the day when it is not today.
-
 use std::time::SystemTime;
 
 use jiff::{Timestamp, ZonedDateTime as Zoned, tz::TimeZone};
@@ -12,7 +10,6 @@ fn zoned(time: SystemTime) -> Option<Zoned> {
     )
 }
 
-/// "14:50", "yesterday 14:50", "Nov 21, 14:50" or "Nov 21 2025, 14:50".
 pub fn clock(time: SystemTime) -> String {
     let Some(at) = zoned(time) else {
         return "at an unknown time".to_owned();
@@ -31,8 +28,6 @@ pub fn clock(time: SystemTime) -> String {
     }
 }
 
-/// [`clock`] phrased after a verb: "today at 14:50", "yesterday at 14:50",
-/// "on Nov 21 at 14:50".
 pub fn when(time: SystemTime) -> String {
     let text = clock(time);
     if let Some(rest) = text.strip_prefix("yesterday ") {

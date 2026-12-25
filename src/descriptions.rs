@@ -1,8 +1,3 @@
-//! Every text the MCP server shows Agents: its instructions, the tool descriptions and the
-//! descriptions of the tools' input and output fields (attached in `schema.rs` via `#[schemars(description)]`).
-//! Kept in one place so they can be read and tuned together.
-
-/// The server's `instructions`: when to use the desk, and how the two tools fit together.
 pub const SERVER: &str = "\
 The Question Desk is a window where the user answers your questions. Whenever you need \
 decisions or input from the user, ask through it with `ask_user_question`. Prefer over built-in \
