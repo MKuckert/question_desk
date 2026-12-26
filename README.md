@@ -17,7 +17,7 @@ The built-in `AskUserQuestion` is a cramped terminal widget: four Questions, fou
 - **Many Agents, one desk.** Rounds from different Agents and projects line up in the sidebar; answer them in any order while the Agents wait.
 - **Nothing gets lost.** Heartbeats keep long calls alive, and if a call drops anyway, the Ticket lets the Agent pick up your answers later.
 - **Drop-in.** Same fields Agents already know, same result format they already parse. Disable the built-in tool and your Agents switch over without a prompt change.
-- **Small and local.** One native Rust binary (egui, color emoji included), an MCP server on localhost, optional bearer token, and no web page can reach the port.
+- **Small and local.** One native Rust binary (egui, color emoji included), an MCP server on localhost, protected by an access token from the first start, and no web page can reach the port.
 
 ## Install
 
@@ -42,7 +42,7 @@ Or build it from source with `cargo install --path .`.
 question-desk            # or, from a checkout: cargo run --release
 ```
 
-The window shows the MCP URL while no questions are open (default `http://127.0.0.1:7457/mcp`). The app needs a GPU, so start it from a normal terminal, not from inside the nono sandbox.
+The window shows the MCP URL while no questions are open (default `http://127.0.0.1:7457/mcp`), and a **Copy token** button for the access token your Agents need. The app needs a GPU, so start it from a normal terminal, not from inside the nono sandbox.
 
 ## Configure
 
@@ -56,10 +56,16 @@ The settings live in `config.toml`:
 ```toml
 host = "127.0.0.1"                      # default; other addresses expose the port to your network
 port = 7457
-bearer_token = "a-long-random-string"   # optional; clients must send it
+bearer_token = "a-long-random-string"   # clients must send it; without this line, none is needed
 ```
 
-With `bearer_token` set, requests without `Authorization: Bearer <token>` get `401`. Requests carrying an `Origin` header always get `403`, so web pages cannot reach the port. If you listen on anything other than localhost, set a token.
+If there is no `config.toml` when Question Desk starts, it creates one with a random `bearer_token`. To get the token, use **Copy token** in the window while no questions are open or **Copy** in Settings, or read it in `config.toml`. If the file cannot be written, the token changes with every start.
+
+To turn the token off, clear the field in Settings, or delete the `bearer_token` line but keep the file: without the file, the next start creates a new token. An existing `config.toml` without `bearer_token` stays as it is.
+
+With `bearer_token` set, requests without `Authorization: Bearer <token>` get `401`. Requests carrying an `Origin` header always get `403`, so web pages cannot reach the port. If you listen on anything other than localhost, keep the token on.
+
+**Updating from v0.5.0 or earlier:** these versions did not create a token. If you never saved the settings, there is no `config.toml` yet, so the first start after the update creates one with a token, and Agents that do not send it get `401`. Copy the token and add the header as shown in [Connect Claude Code](#connect-claude-code). If you have a `config.toml` without `bearer_token`, nothing changes and the server stays open to every local process until you set a token in Settings.
 
 ### Stored rounds and History
 
@@ -75,14 +81,14 @@ data_dir = "~/rounds"       # default: ~/.local/share/question-desk ($XDG_DATA_H
 
 ## Connect Claude Code
 
-1. Add the server (here for your user; use `--scope project` to share it via `.mcp.json`):
+1. Copy the access token (**Copy token** in the window while no questions are open) and add the server with it (here for your user):
 
    ```sh
    claude mcp add --transport http --scope user question-desk http://127.0.0.1:7457/mcp \
      --header "Authorization: Bearer a-long-random-string"
    ```
 
-   Or in `.mcp.json`, reading the token from the environment:
+   Or, to share the server with a project, in its `.mcp.json`. The token stays out of the file: it comes from the environment variable `QUESTION_DESK_TOKEN`, which you set yourself:
 
    ```json
    {
@@ -116,7 +122,7 @@ data_dir = "~/rounds"       # default: ~/.local/share/question-desk ($XDG_DATA_H
 
 ### From inside the nono sandbox
 
-Run only the Agent in the sandbox. Its profile needs network access to `127.0.0.1:7457`; the Question Desk runs outside.
+Run only the Agent in the sandbox. Its profile needs network access to `127.0.0.1:7457`; the Question Desk runs outside. If `.mcp.json` reads the token from `QUESTION_DESK_TOKEN`, the profile must also let that variable through (`environment.allow_vars`).
 
 ### Grilling skill
 
@@ -151,16 +157,17 @@ A repeated `ask_user_question` with the same Ticket and the same Questions reatt
 
 ## Try it with the demo client
 
-With the Question Desk running:
+With the Question Desk running, copy its access token and:
 
 ```sh
+export QUESTION_DESK_TOKEN=a-long-random-string
 cargo run --bin demo-client                 # menu of sample rounds
 cargo run --bin demo-client -- all          # every round at once, from different sources
 cargo run --bin demo-client -- grilling emoji
 cargo run --bin demo-client -- --pickup grilling-1a2b   # poll wait_for_answers
 ```
 
-Pass `--token` (or set `QUESTION_DESK_TOKEN`) if you configured one, and `--url` for another port. The client prints each result exactly as the Agent receives it.
+Instead of setting `QUESTION_DESK_TOKEN`, you can pass `--token`; if you turned the token off, leave both out. Pass `--url` for another port. The client prints each result exactly as the Agent receives it.
 
 ## Develop
 

@@ -60,12 +60,20 @@ impl App {
                     );
                     ui.end_row();
                     ui.label("Access token");
-                    ui.add(
-                        TextEdit::singleline(&mut form.token)
-                            .password(!form.show_token)
-                            .hint_text("None: every local client may connect")
-                            .desired_width(f32::INFINITY),
-                    );
+                    ui.horizontal(|ui| {
+                        let copy_width = theme::COPY_BUTTON_MIN.x + ui.spacing().item_spacing.x;
+                        ui.add(
+                            TextEdit::singleline(&mut form.token)
+                                .password(!form.show_token)
+                                .hint_text("None: every local client may connect")
+                                .desired_width(ui.available_width() - copy_width),
+                        );
+                        let token = form.token.trim();
+                        let copy = egui::Button::new("Copy").min_size(theme::COPY_BUTTON_MIN);
+                        if ui.add_enabled(!token.is_empty(), copy).clicked() {
+                            ui.ctx().copy_text(token.to_owned());
+                        }
+                    });
                     ui.end_row();
                     ui.label("");
                     ui.checkbox(&mut form.show_token, "Show token");
@@ -243,8 +251,8 @@ impl App {
 pub(super) struct SettingsForm {
     host: String,
     port: String,
-    token: String,
-    show_token: bool,
+    pub(super) token: String,
+    pub(super) show_token: bool,
     persistence: bool,
     retention_days: String,
     data_dir: String,

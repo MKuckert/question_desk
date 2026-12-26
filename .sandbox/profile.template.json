@@ -4,7 +4,7 @@
   "groups": { "include": ["rust_runtime"] },
   "meta": {
     "name": "ask_user_question_ui",
-    "version": "15"
+    "version": "16"
   },
   "workdir": {
     "access": "readwrite"
@@ -54,7 +54,8 @@
       "PWD",
       "USER",
       "EDITOR",
-      "DO_NOT_TRACK"
+      "DO_NOT_TRACK",
+      "QUESTION_DESK_TOKEN"
     ],
     "set_vars": {
       "CLAUDE_CODE_GLOB_NO_IGNORE": "false",

@@ -77,6 +77,7 @@ fn a_file_is_read_from_a_given_path() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.toml");
     assert_eq!(config::load_from(&path).unwrap(), Config::default());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     std::fs::write(&path, "retention_days = 7").unwrap();
     assert_eq!(config::load_from(&path).unwrap().retention_days, 7);
     std::fs::write(&path, "retention_days = -1").unwrap();
@@ -170,6 +171,109 @@ fn a_failed_save_leaves_no_temp_file() {
     let error = config::save_to(&path, &config_with_token()).unwrap_err();
     assert!(error.starts_with(&path.display().to_string()), "{error}");
     assert!(!dir.path().join("config.toml.tmp").exists());
+}
+
+#[test]
+fn a_missing_file_is_created_with_a_token_that_the_next_start_reuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("question-desk").join("config.toml");
+    let created = config::load_or_create(&path).unwrap();
+
+    let token = created.bearer_token.clone().unwrap();
+    assert_eq!(token.len(), 64);
+    assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+    config::validate(&created).unwrap();
+    assert_eq!(
+        Config {
+            bearer_token: None,
+            ..created.clone()
+        },
+        Config::default()
+    );
+    #[cfg(unix)]
+    assert_eq!(mode(&path), 0o600);
+
+    assert_eq!(config::load_from(&path).unwrap(), created);
+    assert_eq!(config::load_or_create(&path).unwrap(), created);
+}
+
+#[test]
+fn every_created_token_is_different() {
+    let dir = tempfile::tempdir().unwrap();
+    let token = |name| {
+        config::load_or_create(&dir.path().join(name))
+            .unwrap()
+            .bearer_token
+    };
+    assert_ne!(token("a.toml"), token("b.toml"));
+}
+
+#[test]
+fn an_existing_file_is_never_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    for text in [
+        "",
+        "# mine\r\nport = 8000\n",
+        "port = ",
+        "bearer_token = ''",
+    ] {
+        std::fs::write(&path, text).unwrap();
+        assert_eq!(config::load_or_create(&path), config::load_from(&path));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    }
+    std::fs::write(&path, b"\xff").unwrap();
+    assert!(config::load_or_create(&path).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"\xff");
+}
+
+#[test]
+fn a_file_without_a_token_keeps_the_server_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "port = 8000\n").unwrap();
+    assert_eq!(config::load_or_create(&path).unwrap().bearer_token, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_to_a_missing_file_is_an_error_and_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let target = dir.path().join("not-mounted.toml");
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    assert!(config::load_or_create(&path).is_err());
+    assert_eq!(std::fs::read_link(&path).unwrap(), target);
+    assert!(!target.exists());
+}
+
+#[test]
+fn a_path_that_cannot_be_written_still_gives_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let blocker_of_the_temp_file = dir.path().join("config.toml.tmp");
+    std::fs::create_dir(blocker_of_the_temp_file).unwrap();
+    let config = config::load_or_create(&path).unwrap();
+    config::validate(&config).unwrap();
+    assert!(config.bearer_token.is_some());
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_created_config_protects_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config::load_or_create(&dir.path().join("config.toml")).unwrap();
+    let mut server = ServerControl::new(Desk::default());
+    let port = port_of(
+        &server
+            .restart(ServerSettings {
+                port: 0,
+                ..config.server_settings()
+            })
+            .unwrap(),
+    );
+    assert_eq!(post_status(port, ""), 401);
+    assert_ne!(post_status(port, &config.bearer_token.unwrap()), 401);
 }
 
 fn post_status(port: u16, token: &str) -> u16 {

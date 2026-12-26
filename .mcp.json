@@ -2,7 +2,8 @@
   "mcpServers": {
     "question-desk": {
       "type": "http",
-      "url": "http://127.0.0.1:7457/mcp"
+      "url": "http://127.0.0.1:7457/mcp",
+      "headers": { "Authorization": "Bearer ${QUESTION_DESK_TOKEN:-}" }
     }
   }
 }
