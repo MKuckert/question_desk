@@ -316,13 +316,11 @@ impl Store {
     /// A failed save leaves no temp file behind: it holds the round's answers, too.
     pub fn save(&self, round: &StoredRound) -> io::Result<()> {
         create_private_dir(&self.rounds_dir())?;
-        let temp = self.temp_path_of(&round.id);
-        let saved = write_private(&temp, to_json(round).as_bytes())
-            .and_then(|()| std::fs::rename(&temp, self.path_of(&round.id)));
-        if saved.is_err() {
-            let _ = remove_if_exists(&temp);
-        }
-        saved
+        write_private_atomically(
+            &self.path_of(&round.id),
+            &self.temp_path_of(&round.id),
+            to_json(round).as_bytes(),
+        )
     }
 
     /// Removes the file of `id`, and a temp file a failed save may have left; missing
@@ -352,6 +350,14 @@ fn create_private_dir(dir: &Path) -> io::Result<()> {
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
+}
+
+pub(crate) fn write_private_atomically(path: &Path, temp: &Path, bytes: &[u8]) -> io::Result<()> {
+    let written = write_private(temp, bytes).and_then(|()| std::fs::rename(temp, path));
+    if written.is_err() {
+        let _ = remove_if_exists(temp);
+    }
+    written
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
