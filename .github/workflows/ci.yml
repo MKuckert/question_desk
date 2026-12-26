@@ -40,6 +40,21 @@ jobs:
           components: rustfmt
       - run: cargo fmt --check
 
+  audit:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_AUDIT_VERSION: 0.23.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cargo-audit-${{ env.CARGO_AUDIT_VERSION }}
+      - run: cargo install cargo-audit --locked --version "$CARGO_AUDIT_VERSION"
+      - run: cargo audit --deny yanked
+
   plan:
     runs-on: ubuntu-latest
     permissions:
