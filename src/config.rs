@@ -116,14 +116,7 @@ fn write(path: &Path, config: &Config) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let text = toml::to_string(config).expect("config serializes");
-    let temp = path.with_extension("toml.tmp");
-    std::fs::write(&temp, text)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o600))?;
-    }
-    std::fs::rename(&temp, path)
+    store::write_private_atomically(path, &path.with_extension("toml.tmp"), text.as_bytes())
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {

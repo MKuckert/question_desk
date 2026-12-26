@@ -123,6 +123,55 @@ fn the_written_file_reads_back() {
     assert!(!text.contains("bearer_token"), "{text}");
 }
 
+fn config_with_token() -> Config {
+    Config {
+        bearer_token: Some("s3cret".into()),
+        ..Config::default()
+    }
+}
+
+#[cfg(unix)]
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[test]
+fn only_the_owner_may_read_the_saved_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    config::save_to(&path, &config_with_token()).unwrap();
+    assert_eq!(mode(&path), 0o600);
+    assert_eq!(config::load_from(&path).unwrap(), config_with_token());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_saved_file_does_not_inherit_the_mode_of_a_left_over_temp_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let temp = dir.path().join("config.toml.tmp");
+    std::fs::write(&temp, "left over").unwrap();
+    std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o644)).unwrap();
+    config::save_to(&path, &config_with_token()).unwrap();
+    assert_eq!(mode(&path), 0o600);
+    assert_eq!(config::load_from(&path).unwrap(), config_with_token());
+    assert!(!temp.exists());
+}
+
+#[test]
+fn a_failed_save_leaves_no_temp_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("blocker"), "").unwrap();
+    let error = config::save_to(&path, &config_with_token()).unwrap_err();
+    assert!(error.starts_with(&path.display().to_string()), "{error}");
+    assert!(!dir.path().join("config.toml.tmp").exists());
+}
+
 fn post_status(port: u16, token: &str) -> u16 {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(
