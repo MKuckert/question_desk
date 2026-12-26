@@ -28,6 +28,12 @@ brew trust --formula mkuckert/tap/question-desk
 brew install mkuckert/tap/question-desk
 ```
 
+Or download an archive for macOS, Linux (x86_64) or Windows (x86_64) from the [releases page](https://github.com/MKuckert/question_desk/releases). For releases after v0.5.0, the [GitHub CLI](https://cli.github.com/) can check that a downloaded file comes from a GitHub Actions workflow of this repository:
+
+```sh
+gh attestation verify <file> --repo MKuckert/question_desk
+```
+
 Or build it from source with `cargo install --path .`.
 
 ## Run
