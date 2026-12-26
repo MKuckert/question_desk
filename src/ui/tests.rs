@@ -10,6 +10,8 @@ use crate::{
 struct Window {
     ctx: egui::Context,
     app: App,
+    texts: Vec<(String, egui::Rect)>,
+    copied: Vec<String>,
 }
 
 impl Window {
@@ -24,7 +26,12 @@ impl Window {
             Arc::default(),
         );
         app.config_path = None;
-        let mut window = Self { ctx, app };
+        let mut window = Self {
+            ctx,
+            app,
+            texts: Vec::new(),
+            copied: Vec::new(),
+        };
         window.settle();
         window
     }
@@ -53,6 +60,27 @@ impl Window {
         eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
         let mut output = self.ctx.run_ui(input, |ui| self.app.show(ui));
         output.textures_delta.clear();
+        self.texts = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => {
+                    Some((text.galley.text().to_owned(), text.visual_bounding_rect()))
+                }
+                _ => None,
+            })
+            .collect();
+        self.copied
+            .extend(
+                output
+                    .platform_output
+                    .commands
+                    .iter()
+                    .filter_map(|command| match command {
+                        egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                        _ => None,
+                    }),
+            );
         output
             .viewport_output
             .remove(&egui::ViewportId::ROOT)
@@ -75,6 +103,36 @@ impl Window {
             modifiers: Modifiers::NONE,
         };
         self.frame(vec![event], false);
+        self.settle();
+    }
+
+    fn shows(&self, text: &str) -> bool {
+        self.texts.iter().any(|(shown, _)| shown.contains(text))
+    }
+
+    fn rect_of(&self, text: &str) -> egui::Rect {
+        let rects: Vec<_> = self
+            .texts
+            .iter()
+            .filter(|(shown, _)| shown == text)
+            .map(|(_, rect)| *rect)
+            .collect();
+        assert_eq!(rects.len(), 1, "{text:?} in {:?}", self.texts);
+        rects[0]
+    }
+
+    fn click(&mut self, text: &str) {
+        let pos = self.rect_of(text).center();
+        self.frame(vec![egui::Event::PointerMoved(pos)], false);
+        for pressed in [true, false] {
+            let event = egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            self.frame(vec![event], false);
+        }
         self.settle();
     }
 
@@ -304,4 +362,73 @@ fn a_new_round_raises_the_window_without_taking_the_focus() {
 
     let next = window.frame(vec![], false);
     assert!(next.contains(&ViewportCommand::WindowLevel(WindowLevel::Normal)));
+}
+
+fn with_token(token: &str) -> Config {
+    Config {
+        bearer_token: Some(token.to_owned()),
+        ..Config::default()
+    }
+}
+
+#[test]
+fn the_empty_window_copies_the_token_of_the_running_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    config::save_to(&path, &with_token("saved")).unwrap();
+    let mut window = Window::new(Desk::default());
+    window.app.config_path = Some(path);
+    window.app.config = with_token("running");
+    window.settle();
+
+    assert!(window.shows("access token"));
+    assert!(!window.shows("running"));
+    window.click("Copy token");
+    assert_eq!(window.copied, ["running"]);
+    assert!(!window.shows("running"));
+}
+
+#[test]
+fn the_empty_window_has_no_token_line_without_a_token() {
+    let window = Window::new(Desk::default());
+    assert!(window.shows("No open questions"));
+    assert!(!window.shows("token"));
+}
+
+#[test]
+fn the_settings_copy_the_token_in_the_field_while_it_is_hidden() {
+    let mut window = Window::new(Desk::default());
+    window.app.config = with_token("running");
+    window.app.open_settings();
+    window.app.settings.as_mut().unwrap().token = "edited".to_owned();
+    window.settle();
+
+    assert!(!window.shows("edited"));
+    window.click("Copy");
+    assert_eq!(window.copied, ["edited"]);
+    assert!(!window.shows("edited"));
+}
+
+#[test]
+fn the_settings_copy_nothing_from_an_empty_token_field() {
+    let mut window = Window::new(Desk::default());
+    window.app.open_settings();
+    window.settle();
+    window.click("Copy");
+    assert!(window.copied.is_empty());
+}
+
+#[test]
+fn the_copy_button_fits_next_to_the_token_field() {
+    let mut window = Window::new(Desk::default());
+    window.app.config = with_token(&"0123456789abcdef".repeat(4));
+    window.app.open_settings();
+    window.app.settings.as_mut().unwrap().show_token = true;
+    window.settle();
+
+    let copy = window.rect_of("Copy");
+    let label = window.rect_of("Access token");
+    assert!((copy.center().y - label.center().y).abs() < SPACE_XS);
+    let dialog_right = (theme::WINDOW[0] + theme::SETTINGS_WIDTH) / 2.0;
+    assert!(copy.right() < dialog_right, "{copy:?} {dialog_right}");
 }

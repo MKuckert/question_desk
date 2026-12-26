@@ -46,6 +46,7 @@ pub const HISTORY_HEADER: f32 = 36.0;
 pub const DIALOG_WIDTH: f32 = 420.0;
 pub const SETTINGS_WIDTH: f32 = 440.0;
 pub const PORT_FIELD: f32 = 96.0;
+pub const COPY_BUTTON_MIN: Vec2 = vec2(64.0, 0.0);
 pub const DAYS_FIELD: f32 = 56.0;
 pub const FOOTER_BUTTON_MIN: Vec2 = vec2(112.0, 0.0);
 pub const STEP_MIN: Vec2 = vec2(32.0, 28.0);

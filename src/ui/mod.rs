@@ -728,6 +728,13 @@ impl App {
             ui.heading("No open questions");
             ui.add_space(SPACE_S);
             ui.label(RichText::new(&self.status).color(p.muted));
+            if let Some(token) = &self.config.bearer_token {
+                ui.label(RichText::new("Agents need the access token.").color(p.muted));
+                ui.add_space(SPACE_XS);
+                if ui.button("Copy token").clicked() {
+                    ui.ctx().copy_text(token.clone());
+                }
+            }
         });
     }
 

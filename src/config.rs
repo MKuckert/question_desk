@@ -1,6 +1,9 @@
 //! The user's settings: `config.toml` in `~/.config/question-desk/` (Windows: `%APPDATA%`).
 
-use std::path::{Path, PathBuf};
+use std::{
+    io::ErrorKind,
+    path::{Path, PathBuf},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -84,12 +87,46 @@ pub fn path() -> Option<PathBuf> {
     Some(base.join("question-desk").join("config.toml"))
 }
 
-/// Loads the config file; defaults when it does not exist.
+/// Loads the config file, creating it with a fresh token when it does not exist.
 pub fn load() -> Result<Config, String> {
     match path() {
-        Some(path) => load_from(&path),
-        None => Ok(Config::default()),
+        Some(path) => load_or_create(&path),
+        None => {
+            log::warn!("no home directory: the access token changes with every start");
+            with_new_token()
+        }
     }
+}
+
+/// Loads the config file at `path`. If there is none, creates it with a fresh token; if that
+/// fails, the token is valid for this run only. An existing file is never written.
+pub fn load_or_create(path: &Path) -> Result<Config, String> {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            let config = with_new_token()?;
+            match save_to(path, &config) {
+                Ok(()) => log::info!("created {} with an access token", path.display()),
+                Err(e) => {
+                    log::warn!("the access token is not saved and changes at the next start: {e}")
+                }
+            }
+            Ok(config)
+        }
+        Ok(meta) if meta.is_symlink() && !path.exists() => Err(format!(
+            "{}: the symlink points to a file that cannot be reached",
+            path.display()
+        )),
+        _ => load_from(path),
+    }
+}
+
+fn with_new_token() -> Result<Config, String> {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("cannot create an access token: {e}"))?;
+    Ok(Config {
+        bearer_token: Some(bytes.iter().map(|b| format!("{b:02x}")).collect()),
+        ..Config::default()
+    })
 }
 
 /// Where rounds are stored after loading the config: an unreadable one counts as the defaults.
@@ -101,7 +138,7 @@ pub fn storage_of(loaded: &Result<Config, String>) -> StorageSettings {
 pub fn load_from(path: &Path) -> Result<Config, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => parse(&text).map_err(|e| format!("{}: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Config::default()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
