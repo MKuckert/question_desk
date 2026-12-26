@@ -3,13 +3,13 @@
 
 use std::{
     net::{IpAddr, SocketAddr},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
 use axum::{
-    extract::{Request, State},
-    http::{StatusCode, header},
+    extract::{ConnectInfo, Request, State},
+    http::{HeaderMap, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
@@ -27,6 +27,7 @@ use rmcp::{
     },
 };
 use serde_json::Value;
+use subtle::ConstantTimeEq as _;
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -34,6 +35,7 @@ use crate::{
     desk::Desk,
     desk::{Attachment, Client},
     format::{self, RoundResult},
+    rejections::{Rejection, Rejections},
     schema::{self, AskInput, Output, WaitInput},
 };
 
@@ -160,9 +162,17 @@ pub async fn start(desk: Desk, settings: ServerSettings) -> std::io::Result<Runn
     };
     let service: StreamableHttpService<Handler, LocalSessionManager> =
         StreamableHttpService::new(move || Ok(handler.clone()), Default::default(), config);
+    let access = Arc::new(Access {
+        required_authorization: settings
+            .bearer_token
+            .as_ref()
+            .map(|t| format!("Bearer {t}")),
+        rejections: Mutex::default(),
+    });
     let app = axum::Router::new()
         .nest_service("/mcp", service)
-        .layer(middleware::from_fn_with_state(settings.clone(), guard));
+        .layer(middleware::from_fn_with_state(access, guard))
+        .into_make_service_with_connect_info::<SocketAddr>();
 
     let listener = tokio::net::TcpListener::bind((settings.host.as_str(), settings.port)).await?;
     let addr = listener.local_addr()?;
@@ -174,26 +184,54 @@ pub async fn start(desk: Desk, settings: ServerSettings) -> std::io::Result<Runn
     Ok(RunningServer { addr, task })
 }
 
+struct Access {
+    required_authorization: Option<String>,
+    rejections: Mutex<Rejections>,
+}
+
+impl Access {
+    fn check(&self, headers: &HeaderMap) -> Result<(), Rejection> {
+        if headers.contains_key(header::ORIGIN) {
+            return Err(Rejection::OriginPresent);
+        }
+        let Some(expected) = &self.required_authorization else {
+            return Ok(());
+        };
+        let sent = headers
+            .get(header::AUTHORIZATION)
+            .ok_or(Rejection::TokenMissing)?;
+        if sent.as_bytes().ct_eq(expected.as_bytes()).into() {
+            Ok(())
+        } else {
+            Err(Rejection::TokenWrong)
+        }
+    }
+}
+
 async fn guard(
-    State(settings): State<Arc<ServerSettings>>,
+    State(access): State<Arc<Access>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
-    let headers = request.headers();
-    if headers.contains_key(header::ORIGIN) {
-        return (StatusCode::FORBIDDEN, "Origin not allowed").into_response();
+    let Err(rejection) = access.check(request.headers()) else {
+        return next.run(request).await;
+    };
+    let line = access
+        .rejections
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .line_if_due(rejection, peer.ip(), Instant::now());
+    if let Some(line) = line {
+        log::warn!("{line}");
     }
-    if let Some(token) = &settings.bearer_token {
-        let expected = format!("Bearer {token}");
-        if headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            != Some(&expected)
-        {
-            return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
+    match rejection {
+        Rejection::OriginPresent => (StatusCode::FORBIDDEN, "Origin not allowed"),
+        Rejection::TokenMissing | Rejection::TokenWrong => {
+            (StatusCode::UNAUTHORIZED, "Unauthorized")
         }
     }
-    next.run(request).await
+    .into_response()
 }
 
 fn client_of(context: &RequestContext<RoleServer>) -> Option<Client> {
