@@ -4,7 +4,7 @@ use common::*;
 use question_desk::desk::{Desk, QuestionState, Step};
 use question_desk::server::ServerSettings;
 use rmcp::{
-    RoleClient,
+    RoleClient, ServiceExt,
     model::ProtocolVersion,
     service::{ClientLifecycleMode, ClientServiceExt, RunningService},
     transport::{
@@ -611,6 +611,67 @@ async fn only_clients_with_the_bearer_token_and_without_an_origin_get_in() {
             StreamableHttpClientTransport::from_config(config),
             lifecycle,
         )
+        .await
+        .expect("an agent with the token connects");
+    let result = call(&agent, "wait_for_answers", json!({ "ticket": "nope" })).await;
+    assert_eq!(result.is_error, Some(true), "and can call tools");
+}
+
+async fn desk_with_token(token: &str) -> Harness {
+    start_with(ServerSettings {
+        bearer_token: Some(token.into()),
+        ..ServerSettings::default()
+    })
+    .await
+}
+
+async fn status_with(h: &Harness, authorization: Option<&[u8]>) -> u16 {
+    let mut request = reqwest::Client::new()
+        .post(h.url())
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
+    if let Some(value) = authorization {
+        request = request.header("authorization", value);
+    }
+    let response = request.send().await.expect("request is answered");
+    response.status().as_u16()
+}
+
+#[tokio::test]
+async fn only_exactly_the_configured_token_is_accepted() {
+    let h = desk_with_token("s3cret").await;
+    assert_eq!(status_with(&h, Some(b"Bearer s3cret")).await, 200);
+    assert_eq!(status_with(&h, None).await, 401);
+    for wrong in [
+        "Bearer s3creT",
+        "Bearer s3cre",
+        "Bearer s3cret1",
+        "Bearer",
+        "s3cret",
+        "Basic s3cret",
+    ] {
+        assert_eq!(
+            status_with(&h, Some(wrong.as_bytes())).await,
+            401,
+            "{wrong}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_token_with_a_non_ascii_character_is_accepted_as_utf_8() {
+    let h = desk_with_token("schlüssel").await;
+    assert_eq!(
+        status_with(&h, Some("Bearer schlüssel".as_bytes())).await,
+        200
+    );
+    assert_eq!(status_with(&h, Some(b"Bearer schl\xfcssel")).await, 401);
+    assert_eq!(status_with(&h, Some(b"Bearer schlussel")).await, 401);
+
+    let config = StreamableHttpClientTransportConfig::with_uri(h.url()).auth_header("schlüssel");
+    let agent = Agent::default()
+        .serve(StreamableHttpClientTransport::from_config(config))
         .await
         .expect("an agent with the token connects");
     let result = call(&agent, "wait_for_answers", json!({ "ticket": "nope" })).await;
