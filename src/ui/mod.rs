@@ -617,19 +617,21 @@ impl App {
                     }
                 }
                 let listed = sessions.iter().map(|s| s.rounds.len()).sum();
-                self.hidden_rounds_hint(ui, listed, open_count);
+                let hidden = open_count.saturating_sub(listed);
+                if hidden > 0 {
+                    self.hidden_rounds_hint(ui, hidden, listed > 0);
+                }
             });
         self.history_section(ui, history, current);
     }
 
-    fn hidden_rounds_hint(&mut self, ui: &mut egui::Ui, listed: usize, open_count: usize) {
-        let hidden = open_count.saturating_sub(listed);
-        let text = match (hidden, listed) {
-            (0, _) => return,
-            (1, 0) => "1 open round hidden by the filter".to_owned(),
-            (_, 0) => format!("{hidden} open rounds hidden by the filter"),
-            _ => format!("{hidden} more hidden by the filter"),
+    fn hidden_rounds_hint(&mut self, ui: &mut egui::Ui, hidden: usize, others_listed: bool) {
+        let rounds = match hidden {
+            _ if others_listed => "more",
+            1 => "open round",
+            _ => "open rounds",
         };
+        let text = format!("{hidden} {rounds} hidden by the filter");
         ui.add_space(SPACE_S);
         ui.label(
             RichText::new(text)
@@ -789,17 +791,24 @@ impl App {
             if open_count == 0 && redeliveries.is_empty() {
                 ui.heading("No open questions");
             } else {
-                match open_count {
-                    0 => {}
-                    1 => _ = ui.heading("1 open round is waiting"),
-                    n => _ = ui.heading(format!("{n} open rounds are waiting")),
+                if open_count > 0 {
+                    let rounds = if open_count == 1 {
+                        "round is"
+                    } else {
+                        "rounds are"
+                    };
+                    ui.heading(format!("{open_count} open {rounds} waiting"));
                 }
                 let agents: HashSet<&String> =
                     redeliveries.iter().flat_map(|r| &r.requesters).collect();
-                match agents.len() {
-                    0 => {}
-                    1 => _ = ui.heading("1 Agent wants an earlier answer again"),
-                    n => _ = ui.heading(format!("{n} Agents want an earlier answer again")),
+                let agents = agents.len();
+                if agents > 0 {
+                    let want = if agents == 1 {
+                        "Agent wants"
+                    } else {
+                        "Agents want"
+                    };
+                    ui.heading(format!("{agents} {want} an earlier answer again"));
                 }
                 ui.add_space(SPACE_S);
                 let show = egui::Button::new("Show open rounds").with_class(theme::PRIMARY);

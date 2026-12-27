@@ -153,7 +153,6 @@ impl Window {
             .any(|shown| shown.contains(text))
     }
 
-    /// The count chip next to "OPEN ROUNDS".
     fn open_rounds_chip(&self) -> &str {
         let texts = self.sidebar_texts();
         let heading = texts.iter().position(|t| *t == "OPEN ROUNDS").unwrap();
@@ -192,28 +191,26 @@ impl Window {
     fn click_at(&mut self, pos: egui::Pos2, button: egui::PointerButton) {
         self.frame(vec![egui::Event::PointerMoved(pos)], false);
         for pressed in [true, false] {
-            let event = egui::Event::PointerButton {
-                pos,
-                button,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            self.frame(vec![event], false);
+            self.pointer_button(pos, button, pressed);
         }
         self.settle();
+    }
+
+    fn pointer_button(&mut self, pos: egui::Pos2, button: egui::PointerButton, pressed: bool) {
+        let event = egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![event], false);
     }
 
     fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
         self.frame(vec![egui::Event::PointerMoved(from)], false);
         for (pos, pressed) in [(from, true), (to, false)] {
             self.frame(vec![egui::Event::PointerMoved(pos)], false);
-            let event = egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            self.frame(vec![event], false);
+            self.pointer_button(pos, egui::PointerButton::Primary, pressed);
         }
         self.settle();
     }
