@@ -277,6 +277,7 @@ fn apply(style: &mut Style, p: &Palette) {
     ] {
         style.text_styles.insert(text_style, font);
     }
+    style.url_in_tooltip = true;
 
     let spacing = &mut style.spacing;
     spacing.item_spacing = egui::vec2(SPACE_S, SPACE_S);

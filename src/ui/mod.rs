@@ -24,6 +24,7 @@ use eframe::egui::{
     Sense, Stroke, TextEdit, class::HasClasses as _,
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
+use egui_commonmark_backend::misc::visible_source;
 
 use crate::{
     config::{self, Config},
@@ -44,6 +45,7 @@ use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS, SPACE_XXS};
 const ZOOM_KEY: &str = "zoom_factor";
 const HISTORY_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
 const FILTER_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
+const MAX_LINK_CHARS_IN_NOTICE: usize = 200;
 
 /// Starts the MCP server with `config`, then the window, and blocks until it is closed. If
 /// the config could not be loaded, the server stays off until the user saves the settings.
@@ -279,6 +281,21 @@ impl App {
         if let Some(id) = self.export.take() {
             self.export_round(&id);
         }
+        if let Some(target) = take_last_link_not_to_open(&ctx) {
+            self.copy_link_instead_of_opening(&ctx, target);
+        }
+    }
+
+    fn copy_link_instead_of_opening(&mut self, ctx: &egui::Context, target: String) {
+        let copied = format!(
+            "Only web links open from here. Copied: {}",
+            shown_in_notice(&target)
+        );
+        self.notice = Some(match self.notice.take() {
+            Some(notice) => format!("{notice}\n\n{copied}"),
+            None => copied,
+        });
+        ctx.copy_text(visible_source(&target));
     }
 
     fn export_round(&mut self, id: &RoundId) {
@@ -1285,6 +1302,48 @@ fn page_column(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
         .available_rect_before_wrap()
         .shrink2(egui::vec2(side, 0.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), add_contents);
+}
+
+/// egui hands every link that is still in the output after the frame to the system.
+fn take_last_link_not_to_open(ctx: &egui::Context) -> Option<String> {
+    ctx.output_mut(|o| {
+        o.commands
+            .extract_if(
+                ..,
+                |command| matches!(command, egui::OutputCommand::OpenUrl(open) if !is_web_link(&open.url)),
+            )
+            .filter_map(|command| match command {
+                egui::OutputCommand::OpenUrl(open) => Some(open.url),
+                _ => None,
+            })
+            .last()
+    })
+}
+
+/// The crate that opens links takes one that does not parse for a file path. The parser skips
+/// line breaks and extra slashes, but in egui's tooltip they, or a long user name, can push the
+/// real host out of sight.
+fn is_web_link(url: &str) -> bool {
+    url.split_once("://").is_some_and(|(scheme, rest)| {
+        ["http", "https"]
+            .iter()
+            .any(|web| scheme.eq_ignore_ascii_case(web))
+            && !rest.starts_with(['/', '\\'])
+    }) && url::Url::parse(url)
+        .is_ok_and(|parsed| parsed.username().is_empty() && parsed.password().is_none())
+        && visible_source(url) == url
+}
+
+fn shown_in_notice(target: &str) -> String {
+    let cheap_to_escape = shortened(target);
+    shortened(&visible_source(&cheap_to_escape))
+}
+
+fn shortened(text: &str) -> String {
+    match text.char_indices().nth(MAX_LINK_CHARS_IN_NOTICE) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
 }
 
 fn markdown_body(ui: &mut egui::Ui, cache: &mut CommonMarkCache, body: &str) {

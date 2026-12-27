@@ -1,7 +1,6 @@
 use std::{path::Path, sync::Mutex};
 
 use egui::load::{BytesLoadResult, BytesLoader, LoadError};
-use egui_commonmark_backend::misc::visible_source;
 
 use super::*;
 use crate::{
@@ -15,6 +14,7 @@ struct Window {
     app: App,
     texts: Vec<(String, egui::Rect)>,
     copied: Vec<String>,
+    opened: Vec<egui::OpenUrl>,
 }
 
 impl Window {
@@ -34,6 +34,7 @@ impl Window {
             app,
             texts: Vec::new(),
             copied: Vec::new(),
+            opened: Vec::new(),
         };
         window.settle();
         window
@@ -73,17 +74,13 @@ impl Window {
                 _ => None,
             })
             .collect();
-        self.copied
-            .extend(
-                output
-                    .platform_output
-                    .commands
-                    .iter()
-                    .filter_map(|command| match command {
-                        egui::OutputCommand::CopyText(text) => Some(text.clone()),
-                        _ => None,
-                    }),
-            );
+        for command in output.platform_output.commands {
+            match command {
+                egui::OutputCommand::CopyText(text) => self.copied.push(text),
+                egui::OutputCommand::OpenUrl(url) => self.opened.push(url),
+                _ => {}
+            }
+        }
         output
             .viewport_output
             .remove(&egui::ViewportId::ROOT)
@@ -124,13 +121,22 @@ impl Window {
         rects[0]
     }
 
+    fn open_url(&mut self, url: &str) {
+        self.ctx.open_url(egui::OpenUrl::same_tab(url));
+        self.settle();
+    }
+
     fn click(&mut self, text: &str) {
+        self.click_with(text, egui::PointerButton::Primary);
+    }
+
+    fn click_with(&mut self, text: &str, button: egui::PointerButton) {
         let pos = self.rect_of(text).center();
         self.frame(vec![egui::Event::PointerMoved(pos)], false);
         for pressed in [true, false] {
             let event = egui::Event::PointerButton {
                 pos,
-                button: egui::PointerButton::Primary,
+                button,
                 pressed,
                 modifiers: Modifiers::NONE,
             };
@@ -736,6 +742,193 @@ fn the_bundled_icons_render_in_both_themes() {
                 icon.uri(),
                 loaded.err()
             );
+        }
+    }
+}
+
+const ONLY_WEB_LINKS: &str = "Only web links open from here. Copied: ";
+
+#[test]
+fn a_click_on_a_web_link_opens_it() {
+    use egui::PointerButton::{Middle, Primary};
+    for url in ["https://example.com", "HTTP://example.com"] {
+        for (button, new_tab) in [(Primary, false), (Middle, true)] {
+            for mut window in question_page_and_history_with_body(&format!("[here]({url})")) {
+                window.click_with("here", button);
+                let url = url.to_owned();
+                assert_eq!(window.opened, [egui::OpenUrl { url, new_tab }]);
+                assert!(window.copied.is_empty());
+                assert_eq!(window.app.notice, None);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_click_on_any_other_link_copies_its_target_and_says_so() {
+    use egui::PointerButton::{Middle, Primary};
+    for target in [
+        "file:///etc/hosts",
+        "vscode://file/x",
+        "mailto:a@example.com",
+        "javascript:alert(1)",
+        "src/server.rs",
+        "#top",
+        "https://",
+    ] {
+        for button in [Primary, Middle] {
+            for mut window in question_page_and_history_with_body(&format!("[here](<{target}>)")) {
+                window.click_with("here", button);
+                assert_eq!(window.opened, [], "{target}");
+                assert_eq!(window.copied, [target]);
+                window.rect_of(&format!("{ONLY_WEB_LINKS}{target}"));
+
+                window.press(Key::Enter);
+                assert_eq!(window.app.notice, None);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_web_link_is_a_valid_http_or_https_url() {
+    for url in [
+        "http://x",
+        "https://x",
+        "hTTpS://x",
+        "https://x/@user?mail=a@example.com",
+    ] {
+        assert!(is_web_link(url), "{url:?}");
+    }
+    for url in [
+        "",
+        "http",
+        "http:",
+        "http:/x",
+        "http:x",
+        "http://",
+        "https://",
+        "https:// \t\u{a0}",
+        " https://x",
+        "\u{200b}https://x",
+        "xhttps://x",
+        "httpss://x",
+        "http\u{17f}://x",
+        "file://https://x",
+        "//x",
+        "https://a b/../../../etc/hosts",
+        "https://a:x/../../../etc/hosts",
+        "https:///example.com",
+        "https://\\example.com",
+        "https://github.com@example.com",
+        "https://github.com:443@example.com/",
+        "https://:secret@example.com",
+        "https://github.com\n\n@example.com",
+        "https://example.com/\u{202e}gnp",
+        "https://exa\u{200b}mple.com",
+    ] {
+        assert!(!is_web_link(url), "{url:?}");
+    }
+}
+
+#[test]
+fn a_link_target_is_copied_and_shown_escaped() {
+    for mut window in question_page_and_history_with_body("[here](docs/&#x202E;gnp&#10;.exe)") {
+        window.click("here");
+        let escaped = r"docs/\u{202e}gnp\u{a}.exe";
+        assert_eq!(window.copied, [escaped]);
+        window.rect_of(&format!("{ONLY_WEB_LINKS}{escaped}"));
+    }
+}
+
+#[test]
+fn a_very_long_link_target_is_shortened_only_in_the_notice() {
+    for (target, shown) in [
+        (
+            "ä".repeat(MAX_LINK_CHARS_IN_NOTICE),
+            "ä".repeat(MAX_LINK_CHARS_IN_NOTICE),
+        ),
+        (
+            "ä".repeat(4 * 1024 * 1024),
+            format!("{}…", "ä".repeat(MAX_LINK_CHARS_IN_NOTICE)),
+        ),
+    ] {
+        let mut window = Window::new(Desk::default());
+        window.open_url(&target);
+        assert!(window.copied == [target]);
+        window.rect_of(&format!("{ONLY_WEB_LINKS}{shown}"));
+    }
+}
+
+#[test]
+fn the_notice_for_a_link_target_full_of_escapes_fits_the_smallest_window() {
+    let mut window = Window::new(Desk::default());
+    let target = "\u{e0001}".repeat(10_000);
+    window.open_url(&target);
+    assert!(window.shows(r"Copied: \u{e0001}\u{e0001}"));
+    let height =
+        window.rect_of("OK").bottom() - window.rect_of(window.app.notice.as_ref().unwrap()).top();
+    assert!(height < theme::WINDOW_MIN[1] / 2.0, "{height}");
+}
+
+#[test]
+fn of_several_other_links_in_one_frame_the_last_is_copied_and_shown() {
+    let mut window = Window::new(Desk::default());
+    for url in ["file:///a", "https://example.com", "file:///b"] {
+        window.ctx.open_url(egui::OpenUrl::same_tab(url));
+    }
+    window.settle();
+    assert_eq!(
+        window.opened,
+        [egui::OpenUrl::same_tab("https://example.com")]
+    );
+    assert_eq!(window.copied, ["file:///b"]);
+    window.rect_of(&format!("{ONLY_WEB_LINKS}file:///b"));
+}
+
+#[test]
+fn a_link_clicked_in_a_discarded_pass_is_handled_once() {
+    for (target, opens) in [("https://example.com", true), ("file:///etc/hosts", false)] {
+        for mut window in question_page_and_history_with_body(&format!("[here]({target})")) {
+            window.ctx.on_end_pass(
+                "discard",
+                Arc::new(|ui: &mut egui::Ui| ui.ctx().request_discard("test")),
+            );
+            window.click("here");
+            let handled: Vec<_> = window
+                .opened
+                .iter()
+                .map(|o| &o.url)
+                .chain(&window.copied)
+                .collect();
+            assert_eq!(handled, [target]);
+            assert_eq!(window.app.notice.is_none(), opens);
+        }
+    }
+}
+
+#[test]
+fn a_copied_link_does_not_replace_another_notice() {
+    let mut window = Window::new(Desk::default());
+    window.app.notice = Some("Not exported".to_owned());
+    window.open_url("file:///a");
+    window.rect_of(&format!("Not exported\n\n{ONLY_WEB_LINKS}file:///a"));
+}
+
+#[test]
+fn hovering_over_a_link_shows_its_full_target() {
+    let long = format!("https://example.com/?data={}", "0123456789".repeat(60));
+    for target in [&long, "src/server.rs"] {
+        for mut window in question_page_and_history_with_body(&format!("[here]({target})")) {
+            assert!(!window.shows(target));
+            let pos = window.rect_of("here").center();
+            window.frame(vec![egui::Event::PointerMoved(pos)], false);
+            for _ in 0..60 {
+                window.frame(vec![], false);
+            }
+            let shown = window.rect_of(target);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, theme::WINDOW.into());
+            assert!(screen.contains_rect(shown), "{shown:?}");
         }
     }
 }
