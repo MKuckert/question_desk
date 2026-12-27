@@ -826,7 +826,7 @@ impl App {
                             )
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
-                                CommonMarkViewer::new().show(ui, &mut self.markdown, body);
+                                markdown_body(ui, &mut self.markdown, body);
                             });
                     });
                     ui.add_space(SPACE_M);
@@ -1024,7 +1024,7 @@ impl App {
         if let Some(body) = &question.body {
             ui.add_space(SPACE_XS);
             ui.push_id(("finished-body", &round.id, index), |ui| {
-                CommonMarkViewer::new().show(ui, &mut self.markdown, body);
+                markdown_body(ui, &mut self.markdown, body);
             });
         }
         ui.add_space(SPACE_S);
@@ -1285,6 +1285,12 @@ fn page_column(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
         .available_rect_before_wrap()
         .shrink2(egui::vec2(side, 0.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), add_contents);
+}
+
+fn markdown_body(ui: &mut egui::Ui, cache: &mut CommonMarkCache, body: &str) {
+    CommonMarkViewer::new()
+        .explicit_image_uri_scheme(true)
+        .show(ui, cache, body);
 }
 
 fn card_frame(fill: Color32, stroke: Stroke) -> Frame {

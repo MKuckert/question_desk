@@ -1,4 +1,7 @@
-use std::path::Path;
+use std::{path::Path, sync::Mutex};
+
+use egui::load::{BytesLoadResult, BytesLoader, LoadError};
+use egui_commonmark_backend::misc::visible_source;
 
 use super::*;
 use crate::{
@@ -157,14 +160,21 @@ impl Window {
 }
 
 fn ask(desk: &Desk) -> Attachment {
-    let input = crate::schema::parse_ask(serde_json::json!({
-        "ticket": "db-1",
-        "questions": [{
+    ask_question(
+        desk,
+        serde_json::json!({
             "question": "Which database?",
             "header": "Database",
             "options": [{ "label": "Postgres", "description": "" }, { "label": "SQLite", "description": "" }],
             "recommended": "Postgres"
-        }]
+        }),
+    )
+}
+
+fn ask_question(desk: &Desk, question: serde_json::Value) -> Attachment {
+    let input = crate::schema::parse_ask(serde_json::json!({
+        "ticket": "db-1",
+        "questions": [question]
     }))
     .unwrap();
     desk.ask(input, None).unwrap()
@@ -431,4 +441,301 @@ fn the_copy_button_fits_next_to_the_token_field() {
     assert!((copy.center().y - label.center().y).abs() < SPACE_XS);
     let dialog_right = (theme::WINDOW[0] + theme::SETTINGS_WIDTH) / 2.0;
     assert!(copy.right() < dialog_right, "{copy:?} {dialog_right}");
+}
+
+#[derive(Default)]
+struct RequestedUris(Mutex<Vec<String>>);
+
+impl BytesLoader for RequestedUris {
+    fn id(&self) -> &str {
+        "requested-uris"
+    }
+
+    fn load(&self, _: &egui::Context, uri: &str) -> BytesLoadResult {
+        self.0.lock().unwrap().push(uri.to_owned());
+        Err(LoadError::NotSupported)
+    }
+
+    fn forget(&self, _: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
+fn question_page_and_history_with_body(body: &str) -> [Window; 2] {
+    [false, true].map(|finished| {
+        let desk = Desk::default();
+        ask_question(
+            &desk,
+            serde_json::json!({ "question": "Which one?", "header": "Mock", "body": body }),
+        );
+        if finished {
+            desk.submit();
+            desk.select(&desk.history()[0].id);
+        }
+        let window = Window::new(desk);
+        assert_eq!(window.shows("Awaiting Pickup"), finished);
+        window
+    })
+}
+
+const LOCAL_IMAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/app-icon/icon.png");
+
+#[test]
+fn an_existing_local_image_shows_a_placeholder() {
+    assert!(Path::new(LOCAL_IMAGE).is_file());
+    for window in question_page_and_history_with_body(&format!(
+        "![Login screen, *variant B*](<{LOCAL_IMAGE}>)"
+    )) {
+        for uri in [format!("file://{LOCAL_IMAGE}"), LOCAL_IMAGE.to_owned()] {
+            assert!(matches!(
+                window.ctx.try_load_bytes(&uri),
+                Err(LoadError::NoMatchingBytesLoader)
+            ));
+        }
+        window.rect_of("Image not loaded");
+        window.rect_of("Login screen, variant B");
+        window.rect_of(LOCAL_IMAGE);
+    }
+}
+
+#[test]
+fn no_image_source_is_loaded() {
+    let file_url = format!("file://{LOCAL_IMAGE}");
+    for (markdown, shown) in [
+        (LOCAL_IMAGE, LOCAL_IMAGE),
+        ("assets/app-icon/icon.png", "assets/app-icon/icon.png"),
+        ("assets/icons/chat.svg", "assets/icons/chat.svg"),
+        (&file_url, &file_url),
+        (r"\\\\host\share\a.png", r"\\host\share\a.png"),
+        (r"\\host\share\a.png", r"\host\share\a.png"),
+        ("//host/share/a.png", "//host/share/a.png"),
+        ("http://127.0.0.1:9/a.png", "http://127.0.0.1:9/a.png"),
+        ("https://127.0.0.1:9/a.svg", "https://127.0.0.1:9/a.svg"),
+        (
+            "data:image/svg+xml;base64,PHN2Zy8+",
+            "data:image/svg+xml;base64,PHN2Zy8+",
+        ),
+        ("bytes://chat.svg", "bytes://chat.svg"),
+    ] {
+        for mut window in question_page_and_history_with_body(&format!("![](<{markdown}>)")) {
+            let requested = Arc::new(RequestedUris::default());
+            window.ctx.add_bytes_loader(requested.clone());
+            window.ctx.forget_all_images();
+            window.settle();
+            let requested = requested.0.lock().unwrap();
+            let from_body: Vec<_> = requested
+                .iter()
+                .filter(|uri| !uri.starts_with("bytes://../../assets/icons/"))
+                .collect();
+            assert!(from_body.is_empty(), "{markdown}: {from_body:?}");
+            window.rect_of(shown);
+        }
+    }
+}
+
+#[test]
+fn rendering_markdown_installs_no_image_loader() {
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        markdown_body(ui, &mut CommonMarkCache::default(), "![Mock](docs/x.png)");
+    });
+    output.textures_delta.clear();
+    assert!(!ctx.is_loader_installed(egui_extras::loaders::svg_loader::SvgLoader::ID));
+}
+
+#[test]
+fn an_image_source_with_a_direction_override_is_shown_escaped() {
+    for written in ["docs/\u{202E}gnp.exe", "docs/&#x202E;gnp.exe"] {
+        for window in question_page_and_history_with_body(&format!("![Mock]({written})")) {
+            window.rect_of(r"docs/\u{202e}gnp.exe");
+        }
+    }
+}
+
+#[test]
+fn only_invisible_characters_in_an_image_source_are_escaped() {
+    for source in [
+        "docs/x.png",
+        "docs/Übersicht 1.png",
+        "docs/متن.png",
+        "docs/😀.png",
+        r"\\host\users\x.png",
+        "https://example.com/a%20b.png?c=d#e",
+    ] {
+        assert_eq!(visible_source(source), source);
+    }
+
+    for c in [
+        '\0',
+        '\t',
+        '\n',
+        '\r',
+        '\u{1b}',
+        '\u{7f}',
+        '\u{85}',
+        '\u{ad}',
+        '\u{61c}',
+        '\u{180e}',
+        '\u{200b}',
+        '\u{200d}',
+        '\u{200e}',
+        '\u{200f}',
+        '\u{2028}',
+        '\u{2029}',
+        '\u{202a}',
+        '\u{202e}',
+        '\u{2060}',
+        '\u{2066}',
+        '\u{2069}',
+        '\u{206f}',
+        '\u{3164}',
+        '\u{fe0f}',
+        '\u{feff}',
+        '\u{fff9}',
+        '\u{e0001}',
+        '\u{e0041}',
+        '\u{e0100}',
+    ] {
+        let expected = format!("a{}b", c.escape_unicode());
+        assert_eq!(visible_source(&format!("a{c}b")), expected);
+    }
+}
+
+#[test]
+fn an_escape_in_an_image_source_differs_from_the_same_text_written_out() {
+    assert_eq!(visible_source("a\u{202e}b"), r"a\u{202e}b");
+    assert_eq!(visible_source(r"a\u{202e}b"), r"a\\u{202e}b");
+    assert_eq!(visible_source("a\\\u{202e}b"), r"a\\\u{202e}b");
+    assert_eq!(visible_source(r"a\\u{202e}b"), r"a\\\\u{202e}b");
+}
+
+#[test]
+fn an_image_placeholder_is_readable_wherever_an_image_can_stand() {
+    let source = format!("/Users/me/{}/mock-b.png", "a-long-folder-name/".repeat(12));
+    let image = format!("![Login screen, variant B]({source})");
+    for (place, body) in [
+        ("paragraph", format!("Compare this {image} with that.")),
+        ("list item", format!("1. First\n   - Compare this {image}")),
+        ("quote", format!("> Compare this {image}")),
+        ("table cell", format!("| A | B |\n|-|-|\n| x | {image} |")),
+        ("table header", format!("| A | {image} |\n|-|-|\n| x | y |")),
+        ("link", format!("[{image}](https://example.com)")),
+        ("link text", format!("[See {image}](https://example.com)")),
+    ] {
+        for window in question_page_and_history_with_body(&body) {
+            let title = window.rect_of("Image not loaded");
+            let alt = window.rect_of("Login screen, variant B");
+            let shown = window.rect_of(&source);
+            assert!(alt.height() < 2.0 * title.height(), "{place}: {alt:?}");
+            assert!(title.bottom() <= alt.top() + 1.0, "{place}");
+            assert!(alt.bottom() <= shown.top() + 1.0, "{place}");
+            assert!(shown.width() > 200.0, "{place}: {shown:?}");
+            assert!(shown.height() > 2.0 * title.height(), "{place}: {shown:?}");
+            assert!(shown.right() < theme::WINDOW[0], "{place}: {shown:?}");
+        }
+    }
+}
+
+#[test]
+fn an_image_placeholder_stays_in_its_table_row() {
+    let source = "a-long-folder-name/".repeat(8);
+    let image = format!("![Mock]({source})");
+    let body = format!("| Header | B |\n|-|-|\n| x | {image} |\n| Below | y |");
+    for window in question_page_and_history_with_body(&body) {
+        assert!(window.rect_of("Header").bottom() <= window.rect_of("Image not loaded").top());
+        assert!(window.rect_of(&source).bottom() <= window.rect_of("Below").top());
+    }
+}
+
+#[test]
+fn image_placeholders_do_not_widen_their_column_every_frame() {
+    let body = "| A | B |\n|-|-|\n| ![](a.png) ![](b.png) | Beside |";
+    for mut window in question_page_and_history_with_body(body) {
+        let before = window.rect_of("Beside");
+        window.settle();
+        assert_eq!(window.rect_of("Beside"), before);
+        assert!(window.rect_of("b.png").left() > window.rect_of("a.png").right());
+    }
+}
+
+#[test]
+fn equal_images_in_a_body_do_not_clash() {
+    let image = "![Mock](docs/x.png)";
+    let body = format!("{image} {image}\n\n| A | B |\n|-|-|\n| {image} | {image} |");
+    for window in question_page_and_history_with_body(&body) {
+        let shown = |text: &str| window.texts.iter().filter(|(t, _)| t == text).count();
+        assert!(shown("docs/x.png") >= 2);
+        assert!(!window.shows(" use of "), "{:?}", window.texts);
+    }
+}
+
+#[test]
+fn a_search_match_in_the_alt_text_highlights_the_placeholder() {
+    use egui_commonmark_backend::{CommonMarkOptions, Image};
+
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    let mut cache = CommonMarkCache::default();
+    let search = cache.search_cache_mut(&egui::Id::NULL);
+    search.set_search_ranges(vec![2..6, 20..24]);
+    search.set_active_search_range(Some(2..6));
+    let options = CommonMarkOptions::default();
+    let mut result = None;
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        let mut image = Image::new("docs/x.png", &options);
+        image.push_alt_text("Mock".into(), 2..6);
+        result = Some(image.end(ui, &mut cache, &options, true, 0.0));
+    });
+    output.textures_delta.clear();
+
+    let (height, scrolled, matches) = result.unwrap();
+    assert!(height > 3.0 * theme::TEXT_SMALL);
+    assert!(scrolled);
+    assert_eq!(matches.len(), 1);
+    assert!(output.shapes.iter().any(|clipped| matches!(
+        &clipped.shape,
+        egui::Shape::Rect(rect)
+            if rect.stroke_kind == egui::StrokeKind::Outside && rect.rect.height() == height
+    )));
+}
+
+#[test]
+fn the_bundled_icons_render_in_both_themes() {
+    let mut window = Window::new(Desk::default());
+    for preference in [egui::ThemePreference::Light, egui::ThemePreference::Dark] {
+        window.ctx.set_theme(preference);
+        window.settle();
+        for source in [
+            icons::PANEL_CLOSE,
+            icons::PANEL_OPEN,
+            icons::BACK,
+            icons::NEXT,
+            icons::SEND,
+            icons::CLOSE,
+            icons::WARN,
+            icons::CHECK,
+            icons::INBOX,
+            icons::LOGO,
+            icons::SPARKLES,
+            icons::EYE,
+            icons::DONE,
+            icons::SETTINGS,
+            icons::THEME_LIGHT,
+            icons::THEME_DARK,
+            icons::THEME_SYSTEM,
+        ] {
+            let icon = button_icon(source);
+            let loaded = icon.load_for_size(&window.ctx, egui::Vec2::splat(theme::ICON));
+            assert!(
+                matches!(loaded, Ok(egui::load::TexturePoll::Ready { .. })),
+                "{:?}: {:?}",
+                icon.uri(),
+                loaded.err()
+            );
+        }
+    }
 }
