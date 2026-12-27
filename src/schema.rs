@@ -173,15 +173,10 @@ pub fn validate_ticket(ticket: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether Windows reserves `ticket` as a device name (`CON`, `NUL`, `COM1`, …), any
-/// case and with any extension: it cannot be a file name there, and the Ticket names
-/// the round's file.
-fn is_windows_device_name(ticket: &str) -> bool {
-    let stem = ticket
-        .split('.')
-        .next()
-        .unwrap_or(ticket)
-        .to_ascii_uppercase();
+/// Whether Windows reserves `name` for a device (`CON`, `NUL`, `COM1`, …), in any case
+/// and with any extension: it cannot be the name of a file there.
+pub(crate) fn is_windows_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
     match stem.as_bytes() {
         [a, b, c] => matches!(&[*a, *b, *c], b"CON" | b"PRN" | b"AUX" | b"NUL"),
         [a, b, c, digit] => matches!(&[*a, *b, *c], b"COM" | b"LPT") && digit.is_ascii_digit(),

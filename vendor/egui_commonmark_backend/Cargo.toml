@@ -79,3 +79,7 @@ version = "5.0.0"
 features = ["default-fancy"]
 optional = true
 default-features = false
+
+# question-desk patch
+[dependencies.unicode-general-category]
+version = "1.1"
