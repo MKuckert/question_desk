@@ -719,6 +719,11 @@ impl Desk {
         self.lock().rounds.iter().any(Round::is_open)
     }
 
+    /// How many rounds are open, filtered out or not.
+    pub fn open_count(&self) -> usize {
+        self.lock().rounds.iter().filter(|r| r.is_open()).count()
+    }
+
     /// How many rounds are finished, filtered out or not: all that
     /// [`Desk::clear_history`] deletes.
     pub fn finished_count(&self) -> usize {

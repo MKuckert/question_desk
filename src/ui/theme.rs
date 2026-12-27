@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn labels_on_danger_and_warn_text_are_readable() {
+    fn labels_on_danger_warn_and_muted_text_are_readable() {
         const READABLE: f32 = 4.5;
         for p in [DARK, LIGHT] {
             for fill in [p.danger, hovered(p.danger), pressed(p.danger)] {
@@ -485,6 +485,7 @@ mod tests {
             assert!(contrast(p.warn, p.bg) >= READABLE);
             assert!(contrast(p.warn, p.sunken) >= READABLE);
             assert!(contrast(p.on_accent, p.warn) >= READABLE);
+            assert!(contrast(p.muted, p.panel) >= READABLE);
         }
     }
 

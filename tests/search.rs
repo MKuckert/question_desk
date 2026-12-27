@@ -109,5 +109,6 @@ async fn the_filter_hides_rounds_but_not_from_the_close_guard_or_clearing_histor
     let h = two_rounds().await;
     assert!(shown(&h, "nothing-matches").is_empty());
     assert!(h.desk.has_open(), "closing still asks before cancelling");
+    assert_eq!(h.desk.open_count(), 1, "the count shows what still waits");
     assert_eq!(h.desk.finished_count(), 1, "clearing History counts all");
 }
