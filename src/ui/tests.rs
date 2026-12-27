@@ -818,6 +818,8 @@ fn a_web_link_is_a_valid_http_or_https_url() {
         "//x",
         "https://a b/../../../etc/hosts",
         "https://a:x/../../../etc/hosts",
+        "https:///example.com",
+        "https://\\example.com",
         "https://github.com@example.com",
         "https://github.com:443@example.com/",
         "https://:secret@example.com",

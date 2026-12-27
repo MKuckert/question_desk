@@ -1321,13 +1321,14 @@ fn take_last_link_not_to_open(ctx: &egui::Context) -> Option<String> {
 }
 
 /// The crate that opens links takes one that does not parse for a file path. The parser skips
-/// line breaks, but in egui's tooltip they, or a long user name, can push the real host out of
-/// sight.
+/// line breaks and extra slashes, but in egui's tooltip they, or a long user name, can push the
+/// real host out of sight.
 fn is_web_link(url: &str) -> bool {
-    url.split_once("://").is_some_and(|(scheme, _)| {
+    url.split_once("://").is_some_and(|(scheme, rest)| {
         ["http", "https"]
             .iter()
             .any(|web| scheme.eq_ignore_ascii_case(web))
+            && !rest.starts_with(['/', '\\'])
     }) && url::Url::parse(url)
         .is_ok_and(|parsed| parsed.username().is_empty() && parsed.password().is_none())
         && visible_source(url) == url
