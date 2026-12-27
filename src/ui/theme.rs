@@ -483,6 +483,7 @@ mod tests {
                 assert!(contrast(p.on_danger, fill) >= READABLE, "{fill:?}");
             }
             assert!(contrast(p.warn, p.bg) >= READABLE);
+            assert!(contrast(p.warn, p.sunken) >= READABLE);
             assert!(contrast(p.on_accent, p.warn) >= READABLE);
         }
     }

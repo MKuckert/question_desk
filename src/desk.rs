@@ -761,6 +761,15 @@ impl Desk {
         self.lock().filter.clone()
     }
 
+    /// Whether the round with this id that was opened at `opened_at` still exists: once it is
+    /// deleted, another one can get its id.
+    pub fn has_round(&self, id: &RoundId, opened_at: SystemTime) -> bool {
+        self.lock()
+            .rounds
+            .iter()
+            .any(|r| &r.id == id && r.opened_at == opened_at)
+    }
+
     /// The round with this id as it is (or would be) stored, drafts included.
     pub fn export(&self, id: &RoundId) -> Option<StoredRound> {
         let state = self.lock();

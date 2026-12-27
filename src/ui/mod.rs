@@ -2,6 +2,8 @@ mod dialogs;
 mod grapheme;
 mod header;
 mod icons;
+mod image_source;
+mod images;
 #[cfg(target_os = "macos")]
 mod macos_text_input;
 mod settings;
@@ -24,7 +26,7 @@ use eframe::egui::{
     Sense, Stroke, TextEdit, class::HasClasses as _,
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
-use egui_commonmark_backend::misc::visible_source;
+use egui_commonmark_backend::misc::{Images as ImagesInMarkdown, visible_source};
 
 use crate::{
     config::{self, Config},
@@ -39,6 +41,8 @@ use crate::{
 use dialogs::Dialog;
 use grapheme::GraphemeText;
 use icons::{button_icon, icon};
+use image_source::is_loadable;
+use images::{Images, QuestionKey};
 use settings::SettingsForm;
 use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS, SPACE_XXS};
 
@@ -140,6 +144,7 @@ struct App {
     hovered_option: Option<HoveredOption>,
     note_focus: Option<NoteFocus>,
     markdown: CommonMarkCache,
+    images: Images,
     zoom: Option<f32>,
 }
 
@@ -194,6 +199,7 @@ impl App {
             hovered_option: None,
             note_focus: None,
             markdown: CommonMarkCache::default(),
+            images: Images::default(),
             zoom: None,
         }
     }
@@ -203,6 +209,9 @@ impl App {
         self.zoom = Some(ctx.zoom_factor());
         self.request_attention(&ctx);
         self.handle_close_request(&ctx);
+
+        self.images
+            .retain(|key| self.desk.has_round(&key.round, key.round_opened_at));
 
         let terms = self.desk.filter_terms();
         ctx.data_mut(|d| d.insert_temp(filter_terms_id(), terms));
@@ -289,7 +298,7 @@ impl App {
     fn copy_link_instead_of_opening(&mut self, ctx: &egui::Context, target: String) {
         let copied = format!(
             "Only web links open from here. Copied: {}",
-            shown_in_notice(&target)
+            escaped_and_shortened(&target, visible_source)
         );
         self.notice = Some(match self.notice.take() {
             Some(notice) => format!("{notice}\n\n{copied}"),
@@ -843,7 +852,7 @@ impl App {
                             )
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
-                                markdown_body(ui, &mut self.markdown, body);
+                                self.markdown_body(ui, round, index, body);
                             });
                     });
                     ui.add_space(SPACE_M);
@@ -1041,7 +1050,7 @@ impl App {
         if let Some(body) = &question.body {
             ui.add_space(SPACE_XS);
             ui.push_id(("finished-body", &round.id, index), |ui| {
-                markdown_body(ui, &mut self.markdown, body);
+                self.markdown_body(ui, round, index, body);
             });
         }
         ui.add_space(SPACE_S);
@@ -1093,6 +1102,22 @@ impl App {
         }
         if let Some(note) = &question.answer_note {
             ui.label(marked(ui, &format!("Note: {note}"), body_font(ui), p.muted));
+        }
+    }
+
+    fn markdown_body(&mut self, ui: &mut egui::Ui, round: &RoundView, question: usize, body: &str) {
+        let key = QuestionKey::new(round, question);
+        self.markdown.images = ImagesInMarkdown {
+            is_loadable: Some(is_loadable),
+            states: self.images.states(ui.ctx(), &key),
+            tapped: None,
+        };
+        CommonMarkViewer::new()
+            .explicit_image_uri_scheme(true)
+            .show(ui, &mut self.markdown, body);
+        if let Some(source) = self.markdown.images.tapped.take() {
+            self.images
+                .load_unless_tapped_too_soon(ui.ctx(), key, source);
         }
     }
 
@@ -1334,9 +1359,9 @@ fn is_web_link(url: &str) -> bool {
         && visible_source(url) == url
 }
 
-fn shown_in_notice(target: &str) -> String {
-    let cheap_to_escape = shortened(target);
-    shortened(&visible_source(&cheap_to_escape))
+fn escaped_and_shortened(text: &str, escape: fn(&str) -> String) -> String {
+    let cheap_to_escape = shortened(text);
+    shortened(&escape(&cheap_to_escape))
 }
 
 fn shortened(text: &str) -> String {
@@ -1344,12 +1369,6 @@ fn shortened(text: &str) -> String {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
-}
-
-fn markdown_body(ui: &mut egui::Ui, cache: &mut CommonMarkCache, body: &str) {
-    CommonMarkViewer::new()
-        .explicit_image_uri_scheme(true)
-        .show(ui, cache, body);
 }
 
 fn card_frame(fill: Color32, stroke: Stroke) -> Frame {

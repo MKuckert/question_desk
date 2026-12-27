@@ -13,9 +13,12 @@ egui_commonmark = { version = "0.27", default-features = false, features = ["pul
 egui_commonmark_backend = "0.27"
 env_logger = "0.11.11"
 getrandom = "0.4"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 log = "0.4.35"
+percent-encoding = "2.3.2"
 pulldown-cmark = "0.13.6"
 pulldown-cmark-to-cmark = "23.0.1"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rmcp = { version = "3.9", features = ["server", "client", "transport-streamable-http-server", "transport-streamable-http-client-reqwest", "schemars"] }
 schemars = "1"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -32,9 +35,12 @@ rfd = "0.18.0"
 [dev-dependencies]
 insta = "1.49.0"
 proptest = "1.12.0"
-reqwest = "0.13.5"
 resvg = { version = "0.50", default-features = false }
 tempfile = "3.27.0"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

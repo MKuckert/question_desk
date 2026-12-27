@@ -1,3 +1,5 @@
+mod images;
+
 use std::{path::Path, sync::Mutex};
 
 use egui::load::{BytesLoadResult, BytesLoader, LoadError};
@@ -13,8 +15,11 @@ struct Window {
     ctx: egui::Context,
     app: App,
     texts: Vec<(String, egui::Rect)>,
+    galleys: Vec<Arc<egui::Galley>>,
+    pictures: Vec<(egui::TextureId, egui::Rect)>,
     copied: Vec<String>,
     opened: Vec<egui::OpenUrl>,
+    time: f64,
 }
 
 impl Window {
@@ -33,8 +38,11 @@ impl Window {
             ctx,
             app,
             texts: Vec::new(),
+            galleys: Vec::new(),
+            pictures: Vec::new(),
             copied: Vec::new(),
             opened: Vec::new(),
+            time: 0.0,
         };
         window.settle();
         window
@@ -52,7 +60,9 @@ impl Window {
                 .collect(),
             ..Default::default()
         };
+        self.time += 1.0 / 60.0;
         let mut input = egui::RawInput {
+            time: Some(self.time),
             events,
             viewports: [(egui::ViewportId::ROOT, root)].into_iter().collect(),
             screen_rect: Some(egui::Rect::from_min_size(
@@ -70,6 +80,25 @@ impl Window {
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text) => {
                     Some((text.galley.text().to_owned(), text.visual_bounding_rect()))
+                }
+                _ => None,
+            })
+            .collect();
+        self.galleys = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.clone()),
+                _ => None,
+            })
+            .collect();
+        self.pictures = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => {
+                    let brush = rect.brush.as_ref()?;
+                    Some((brush.fill_texture_id, rect.rect))
                 }
                 _ => None,
             })
@@ -131,7 +160,10 @@ impl Window {
     }
 
     fn click_with(&mut self, text: &str, button: egui::PointerButton) {
-        let pos = self.rect_of(text).center();
+        self.click_at(self.rect_of(text).center(), button);
+    }
+
+    fn click_at(&mut self, pos: egui::Pos2, button: egui::PointerButton) {
         self.frame(vec![egui::Event::PointerMoved(pos)], false);
         for pressed in [true, false] {
             let event = egui::Event::PointerButton {
@@ -547,7 +579,7 @@ fn no_image_source_is_loaded() {
 fn rendering_markdown_installs_no_image_loader() {
     let ctx = egui::Context::default();
     let mut output = ctx.run_ui(Default::default(), |ui| {
-        markdown_body(ui, &mut CommonMarkCache::default(), "![Mock](docs/x.png)");
+        CommonMarkViewer::new().show(ui, &mut CommonMarkCache::default(), "![Mock](docs/x.png)");
     });
     output.textures_delta.clear();
     assert!(!ctx.is_loader_installed(egui_extras::loaders::svg_loader::SvgLoader::ID));
@@ -680,33 +712,57 @@ fn equal_images_in_a_body_do_not_clash() {
 }
 
 #[test]
-fn a_search_match_in_the_alt_text_highlights_the_placeholder() {
-    use egui_commonmark_backend::{CommonMarkOptions, Image};
+fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
+    use egui_commonmark_backend::{CommonMarkOptions, Image, misc::ImageState};
 
-    let ctx = egui::Context::default();
-    theme::install(&ctx);
-    let mut cache = CommonMarkCache::default();
-    let search = cache.search_cache_mut(&egui::Id::NULL);
-    search.set_search_ranges(vec![2..6, 20..24]);
-    search.set_active_search_range(Some(2..6));
-    let options = CommonMarkOptions::default();
-    let mut result = None;
-    let mut output = ctx.run_ui(Default::default(), |ui| {
-        let mut image = Image::new("docs/x.png", &options);
-        image.push_alt_text("Mock".into(), 2..6);
-        result = Some(image.end(ui, &mut cache, &options, true, 0.0));
-    });
-    output.textures_delta.clear();
+    let texture = egui::load::SizedTexture::new(egui::TextureId::User(1), [60.0, 40.0]);
+    for (state, expected_height) in [
+        (ImageState::NotLoaded, None),
+        (ImageState::Failed("No".to_owned()), None),
+        (ImageState::Loading, Some(0.0)),
+        (ImageState::Loaded(texture), Some(40.0)),
+    ] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut cache = CommonMarkCache::default();
+        cache
+            .images
+            .states
+            .insert("docs/x.png".to_owned(), state.clone());
+        let search = cache.search_cache_mut(&egui::Id::NULL);
+        search.set_search_ranges(vec![2..6, 20..24]);
+        search.set_active_search_range(Some(2..6));
+        let options = CommonMarkOptions {
+            use_explicit_uri_scheme: true,
+            ..Default::default()
+        };
+        let mut result = None;
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let mut image = Image::new("docs/x.png", &options);
+            image.push_alt_text("Mock".into(), 2..6);
+            result = Some(image.end(ui, &mut cache, &options, true, 0.0));
+        });
+        output.textures_delta.clear();
 
-    let (height, scrolled, matches) = result.unwrap();
-    assert!(height > 3.0 * theme::TEXT_SMALL);
-    assert!(scrolled);
-    assert_eq!(matches.len(), 1);
-    assert!(output.shapes.iter().any(|clipped| matches!(
-        &clipped.shape,
-        egui::Shape::Rect(rect)
-            if rect.stroke_kind == egui::StrokeKind::Outside && rect.rect.height() == height
-    )));
+        let (height, scrolled, matches) = result.unwrap();
+        match expected_height {
+            Some(expected) => assert_eq!(height, expected, "{state:?}"),
+            None => assert!(height > 3.0 * theme::TEXT_SMALL, "{state:?}"),
+        }
+        assert!(scrolled);
+        assert_eq!(matches.len(), 1);
+        let highlight = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.stroke_kind == egui::StrokeKind::Outside => {
+                    Some(rect.rect.height())
+                }
+                _ => None,
+            });
+        let highlight = highlight.expect("a frame around the image");
+        assert!(highlight == height || height == 0.0 && highlight > 0.0);
+    }
 }
 
 #[test]
