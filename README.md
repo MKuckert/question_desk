@@ -134,7 +134,7 @@ Run only the Agent in the sandbox. Its profile needs network access to `127.0.0.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `ticket` | yes | Agent-chosen id, `[A-Za-z0-9._-]`, not a Windows device name (`con`, `nul.x`, `com1`, …), e.g. `db-choice-7f3`. Reuse it to pick up the answers after a dropped call. |
+| `ticket` | yes | Agent-chosen id, `[A-Za-z0-9._-]`, not a Windows device name (`con`, `nul.x`, `com1`, …), ideally a readable name and 8 random characters from `a-z 0-9` that the Agent picks itself, e.g. `db-choice-7f3k9q2m`. Reuse it to pick up the answers after a dropped call. |
 | `questions[]` | yes | `question` (unique), `header`, optional `body` (Markdown), `options[]` (`label`, `description`, optional `preview`), `multiSelect`, optional `recommended`. |
 | `title` | no | What the round is about. |
 | `source` | no | Project or working directory, to tell Agents apart. |
@@ -165,7 +165,7 @@ export QUESTION_DESK_TOKEN=a-long-random-string
 cargo run --bin demo-client                 # menu of sample rounds
 cargo run --bin demo-client -- all          # every round at once, from different sources
 cargo run --bin demo-client -- grilling emoji
-cargo run --bin demo-client -- --pickup grilling-1a2b   # poll wait_for_answers
+cargo run --bin demo-client -- --pickup grilling-4t8w1zc6   # poll wait_for_answers
 ```
 
 Instead of setting `QUESTION_DESK_TOKEN`, you can pass `--token`; if you turned the token off, leave both out. Pass `--url` for another port. The client prints each result exactly as the Agent receives it.

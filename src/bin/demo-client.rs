@@ -220,8 +220,13 @@ fn print_result(ticket: &str, result: &CallToolResult) {
 fn suffix() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos());
-    format!("{:04x}", nanos & 0xffff)
+        .map_or(0, |d| d.as_nanos());
+    (0..8)
+        .map(|i| {
+            let digit = (nanos / 36u128.pow(i) % 36) as u32;
+            char::from_digit(digit, 36).expect("digit is below 36")
+        })
+        .collect()
 }
 
 type Round = fn() -> Value;

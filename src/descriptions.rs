@@ -22,8 +22,9 @@ questions open a new round, the same questions ask the user to send the answers 
 
 The user may cancel or leave questions unanswered; follow up on those instead of guessing.";
 
-    pub const TICKET: &str = "Your own id for this Question Round: short, unique, only \
-`A-Z a-z 0-9 . _ -`, e.g. `db-choice-7f3`. Reuse to pick up answers if this call is dropped.";
+    pub const TICKET: &str = "Your own unique id for this Question Round: a readable name and \
+8 random characters from `a-z 0-9` that you pick yourself, e.g. `db-choice-7f3k9q2m`. Only \
+`A-Z a-z 0-9 . _ -`. Reuse to pick up answers if this call is dropped.";
     pub const QUESTIONS: &str =
         "The Questions of this round, in the order the user should see them.";
     pub const TITLE: &str = "Short title of the round, shown to the user.";
