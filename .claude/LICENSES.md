@@ -11,6 +11,7 @@ Most skills in `skills/` and the agent in `agents/` come from other projects, co
 | `ponytail` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail/blob/b6c04480c03e8db2f035751d7c46289779ec3362/skills/ponytail/SKILL.md), closest to `b6c0448`; changed to drop the intensity levels | DietrichGebert |
 | `no-comments`, `agents/comment-sicko.md` | adapted from [open-pstack](https://github.com/ericlitman/open-pstack); see `skills/no-comments/CREDITS.md` | Lauren Tan |
 | `more-code-review` | adapted from [MKuckert/skills](https://github.com/MKuckert/skills/tree/7782f555301b8e22b2514235880923a128b0e902/.agents/skills/more-code-review); see `skills/more-code-review/CREDITS.md` | Martin Kuckert; same text as the repo's `LICENSE` |
+| `relay`, `relay-runner` | adapted from [jmfederico/pi-web](https://github.com/jmfederico/pi-web/tree/9f0f266b525af23e7c07eb6f085654fce7d39e85/skills/relay) at `9f0f266`; rewritten for an Orchestrator that runs one GitHub issue per Claude Code cloud session | Federico Jaramillo Martinez |
 
 ## MIT License
 
@@ -21,6 +22,7 @@ Copyright (c) 2026 Matt Pocock
 Copyright (c) 2026 HumanLayer
 Copyright (c) 2026 DietrichGebert
 Copyright (c) 2026 Lauren Tan
+Copyright (c) 2026 Federico Jaramillo Martinez
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
