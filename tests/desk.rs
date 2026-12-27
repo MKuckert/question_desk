@@ -50,7 +50,7 @@ async fn invalid_rounds_are_rejected_with_a_precise_tool_error_and_never_reach_t
     let cases = [
         (
             json!({ "questions": [q("A?")] }),
-            "`ticket` is required: choose a short unique id",
+            "`ticket` is required: choose a unique id for this round, a readable name and 8 random characters from `a-z 0-9`",
         ),
         (
             json!({ "ticket": "t 1", "questions": [q("A?")] }),

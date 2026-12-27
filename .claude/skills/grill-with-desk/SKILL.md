@@ -21,7 +21,7 @@ Round-level fields:
 
 - `title`: `Grilling: <topic> — round <n>`.
 - `source`: the project name.
-- `ticket`: `grill-<topic-slug>-<4 random hex>-r<n>`, fresh for every round.
+- `ticket`: `grill-<topic-slug>-<8 random characters>-r<n>`, fresh for every round. Pick the characters yourself from `a-z 0-9`, and keep the slug short: a ticket has at most 64 characters.
 
 The round lives in the Question Desk window; in chat, say in one line that round _n_ is waiting there and what it covers.
 

@@ -91,8 +91,9 @@ pub fn parse_ask(arguments: serde_json::Value) -> Result<AskInput, String> {
     Ok(input)
 }
 
-const MISSING_TICKET: &str = "`ticket` is required: choose a short unique id for this round, \
-     e.g. `db-choice-7f3`, and reuse it to pick up the answers if the call is dropped";
+const MISSING_TICKET: &str = "`ticket` is required: choose a unique id for this round, \
+     a readable name and 8 random characters from `a-z 0-9` that you pick yourself, \
+     e.g. `db-choice-7f3k9q2m`, and reuse it to pick up the answers if the call is dropped";
 
 impl AskInput {
     pub fn validate(&self) -> Result<(), String> {
