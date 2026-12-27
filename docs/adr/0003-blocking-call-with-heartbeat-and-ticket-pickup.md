@@ -1,6 +1,6 @@
 # 3. Blocking call with Heartbeat, plus Ticket-based Pickup as fallback
 
-Status: accepted (2026-11-12), revised after spike 2 (2026-11-13); consequences on persistence and Ticket lifetime revised by ADR 0007
+Status: accepted (2026-11-12), revised after spike 2 (2026-11-13); consequences on persistence and Ticket lifetime revised by ADR 0007; revised (2026-12-27): Tickets should be hard to guess
 
 ## Context
 
@@ -18,7 +18,7 @@ Spike 2 (`spikes/02-mcp-heartbeat/`, Claude Code 2.1.311) measured Claude Code's
 
 `ask_user_question` blocks until the user Submits or Cancels, sending a Heartbeat progress notification roughly every 15 s when the client supplied a progress token.
 
-**The Agent chooses the Ticket.** `ask_user_question` requires a `ticket` string the Agent picks (unique, a readable name and 8 random characters from `a-z 0-9` that the Agent picks itself, e.g. `db-choice-7f3k9q2m`). Because it is part of the Agent's own tool call, the Agent still knows it after any drop. A Ticket is what gives access to a result, so it should be hard to guess; the desk asks for this but does not enforce it.
+**The Agent chooses the Ticket.** `ask_user_question` requires a `ticket` string the Agent picks (unique, a readable name and 8 random characters from `a-z 0-9`, e.g. `db-choice-7f3k9q2m`). Because it is part of the Agent's own tool call, the Agent still knows it after any drop. A Ticket is what gives access to a result, so it should be hard to guess; the desk asks for this but does not enforce it.
 
 - Calling `ask_user_question` again with a known Ticket and the same Questions reattaches to that Question Round instead of opening a new one: it blocks on the open round, or returns the result immediately if the round is already finished. With different Questions it is a tool error.
 - `wait_for_answers(ticket)` blocks up to ~50 s and returns either the result or `pending`. A pending result includes the round's `title` and question texts so the Agent can confirm it is its own round.

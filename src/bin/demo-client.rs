@@ -95,7 +95,7 @@ async fn main() {
             exit_usage(&format!("unknown round {name:?}"));
         };
         let mut args_json = round();
-        let ticket = format!("{name}-{}", suffix());
+        let ticket = format!("{name}-{}", clock_suffix());
         args_json["ticket"] = json!(ticket);
         args_json["source"] = json!(source);
         let (url, token) = (args.url.clone(), args.token.clone());
@@ -217,14 +217,16 @@ fn print_result(ticket: &str, result: &CallToolResult) {
     println!("{out}");
 }
 
-fn suffix() -> String {
+fn clock_suffix() -> String {
+    const LEN: u32 = 8;
+    const RADIX: u32 = 36;
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
-    (0..8)
+    (0..LEN)
         .map(|i| {
-            let digit = (nanos / 36u128.pow(i) % 36) as u32;
-            char::from_digit(digit, 36).expect("digit is below 36")
+            let digit = (nanos / u128::from(RADIX).pow(i) % u128::from(RADIX)) as u32;
+            char::from_digit(digit, RADIX).expect("digit is below the radix")
         })
         .collect()
 }
