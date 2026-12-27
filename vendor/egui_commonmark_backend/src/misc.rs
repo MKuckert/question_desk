@@ -412,6 +412,125 @@ impl Link {
     }
 }
 
+/// question-desk patch
+const PLACEHOLDER_TABLE_WIDTH: f32 = 280.0;
+const PLACEHOLDER_SPACING: f32 = 2.0;
+
+/// question-desk patch
+fn image_placeholder(ui: &mut Ui, uri: &str, alt_text: Vec<RichText>) -> egui::Rect {
+    let frame = egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color);
+
+    // Table cells don't wrap, and offer the width their column had in the last frame: nothing at
+    // first, and more in every frame if two cards in a cell both used it.
+    let in_table = !ui.layout().main_wrap();
+    let width = if in_table {
+        PLACEHOLDER_TABLE_WIDTH
+    } else {
+        (ui.available_width() - frame.total_margin().sum().x).max(0.0)
+    };
+
+    let mut alt = LayoutJob::default();
+    for text in alt_text {
+        text.append_to(
+            &mut alt,
+            ui.style(),
+            egui::FontSelection::Default,
+            egui::Align::LEFT,
+        );
+    }
+    let mut lines: Vec<egui::WidgetText> =
+        vec![RichText::new("Image not loaded").small().weak().into()];
+    if !alt.text.trim().is_empty() {
+        lines.push(alt.into());
+    }
+    lines.push(RichText::new(visible_source(uri)).monospace().into());
+    let wrap = Some(egui::TextWrapMode::Wrap);
+    let lines: Vec<_> = lines
+        .into_iter()
+        .map(|line| line.into_galley(ui, wrap, width, TextStyle::Body))
+        .collect();
+
+    let mut rect = ui.available_rect_before_wrap();
+    if in_table {
+        // The grid centers a cell of one line in its row, and egui lets taller content grow
+        // downwards from there, into the next row.
+        let height = lines.iter().map(|line| line.size().y).sum::<f32>()
+            + PLACEHOLDER_SPACING * (lines.len() - 1) as f32
+            + frame.total_margin().sum().y;
+        rect.min.y = (ui.max_rect().center().y - height / 2.0).round();
+    } else if rect.left() > ui.max_rect().left() {
+        ui.end_row();
+        rect = ui.available_rect_before_wrap();
+    }
+
+    let layout = egui::Layout::top_down(egui::Align::LEFT);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
+        frame.show(ui, |ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = PLACEHOLDER_SPACING;
+            for line in lines {
+                ui.label(line);
+            }
+        });
+    })
+    .response
+    .rect
+}
+
+/// `source` with every character that cannot be seen, or that changes the order of others,
+/// as `\u{…}` (question-desk patch).
+///
+/// Backslashes directly before such an escape, or before a `u{` that `source` itself contains,
+/// are doubled, so the two cannot be confused. All other backslashes stay as they are.
+pub fn visible_source(source: &str) -> String {
+    let mut shown = String::with_capacity(source.len());
+    let mut backslashes = 0;
+    for (i, c) in source.char_indices() {
+        if c == '\\' {
+            backslashes += 1;
+            shown.push(c);
+            continue;
+        }
+        let invisible = is_invisible(c);
+        if invisible || source[i..].starts_with("u{") {
+            shown.extend(std::iter::repeat_n('\\', backslashes));
+        }
+        backslashes = 0;
+        if invisible {
+            shown.extend(c.escape_unicode());
+        } else {
+            shown.push(c);
+        }
+    }
+    shown
+}
+
+/// Control characters, line and paragraph separators, and Unicode's `Default_Ignorable_Code_Point`
+/// and invisible format characters, which include the direction controls (question-desk patch).
+fn is_invisible(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{34f}'
+                | '\u{61c}'
+                | '\u{115f}'..='\u{1160}'
+                | '\u{17b4}'..='\u{17b5}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
+}
+
 pub struct Image {
     pub uri: String,
     pub alt_text: Vec<RichText>,
@@ -448,11 +567,11 @@ impl Image {
         self.alt_src_spans.push(src_span);
     }
 
-    /// Renders the image.
+    /// Renders a placeholder for the image (question-desk patch).
     ///
     /// Returns `(height, scrolled, match_ys)` where:
-    /// - `height` is `0.0` while the texture is still loading (same semantics
-    ///   as before; the caller uses it to detect unreliable split-point heights),
+    /// - `height` is the height of the placeholder (the caller takes `0.0` for
+    ///   an image that is still loading),
     /// - `scrolled` is `true` if the active search match fell on this image and
     ///   the view was scrolled to it (the caller should then clear
     ///   `want_scroll_to_active_match`),
@@ -462,7 +581,7 @@ impl Image {
     ///   these so that `sync_active_match` can locate the image on screen.
     #[cfg_attr(
         not(feature = "regex"),
-        expect(unused_variables), // cache, want_scroll_to_active_match, content_origin_y,
+        expect(unused_variables), // cache, options, want_scroll_to_active_match, content_origin_y,
                                   // alt_src_spans only used in the regex-gated search section
     )]
     pub fn end(
@@ -479,33 +598,9 @@ impl Image {
             alt_src_spans,
         } = self;
 
-        let response = ui.add(
-            egui::Image::from_uri(&uri)
-                .fit_to_original_size(1.0)
-                .max_width(options.max_width(ui)),
-        );
-        // Save the rect now; `on_hover_ui_at_pointer` consumes `response`.
-        let rect = response.rect;
-
-        if !alt_text.is_empty() && options.show_alt_text_on_hover {
-            response.on_hover_ui_at_pointer(|ui| {
-                for alt in alt_text {
-                    ui.label(alt);
-                }
-            });
-        }
-
-        // egui's 24×24 placeholder means height ≥ 1.0 even while Pending, so
-        // query the load state directly rather than relying on height alone.
-        let is_pending = matches!(
-            ui.ctx().try_load_texture(
-                &uri,
-                egui::TextureOptions::default(),
-                egui::load::SizeHint::default(),
-            ),
-            Ok(egui::load::TexturePoll::Pending { .. })
-        );
-        let height = if is_pending { 0.0 } else { rect.height() };
+        // question-desk patch: upstream loads the image here.
+        let rect = image_placeholder(ui, &uri, alt_text);
+        let height = rect.height();
 
         // --- Search match highlighting (regex feature only) ---
         #[cfg(feature = "regex")]
@@ -1633,6 +1728,7 @@ pub fn viewer_cache<'a>(cache: &'a mut CommonMarkCache, id: &Id) -> &'a mut View
 }
 
 /// Should be called before any rendering
+#[cfg_attr(not(feature = "embedded_image"), expect(unused_variables))] // question-desk patch
 pub fn prepare_show(cache: &mut CommonMarkCache, ctx: &egui::Context) {
     if !cache.has_installed_loaders {
         // Even though the install function can be called multiple times, its not the cheapest
@@ -1644,7 +1740,7 @@ pub fn prepare_show(cache: &mut CommonMarkCache, ctx: &egui::Context) {
         #[cfg(feature = "embedded_image")]
         crate::data_url_loader::install_loader(ctx);
 
-        egui_extras::install_image_loaders(ctx);
+        // question-desk patch: upstream installs all image loaders of `egui_extras` here.
         cache.has_installed_loaders = true;
     }
 

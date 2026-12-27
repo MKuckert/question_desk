@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontFamily, FontId, Frame, Margin, Shadow,
     Stroke, Style, TextStyle, Theme, Vec2,
@@ -8,6 +10,7 @@ use eframe::egui::{
     widget_style::{ButtonStyle, StyleArgs, WidgetState},
 };
 use egui_commonmark_backend::misc::BOLD_FAMILY;
+use egui_extras::loaders::svg_loader::SvgLoader;
 
 pub const RADIUS: u8 = 4;
 pub const RADIUS_LG: u8 = 8;
@@ -224,11 +227,19 @@ impl StyleProvider<ButtonStyle> for ButtonTheme {
 }
 
 pub fn install(ctx: &egui::Context) {
-    egui_extras::install_image_loaders(ctx);
+    install_icon_loader(ctx);
     install_fonts(ctx);
     ctx.style_mut_of(Theme::Dark, |style| apply(style, &DARK));
     ctx.style_mut_of(Theme::Light, |style| apply(style, &LIGHT));
     ctx.add_widget_theme::<ButtonStyle>(ButtonTheme);
+}
+
+/// Not `egui_extras::install_image_loaders`: it would also install a file or HTTP loader as soon as
+/// any crate enables that feature, and Agents choose the image sources in a `body`.
+fn install_icon_loader(ctx: &egui::Context) {
+    if !ctx.is_loader_installed(SvgLoader::ID) {
+        ctx.add_image_loader(Arc::new(SvgLoader::default()));
+    }
 }
 
 fn install_fonts(ctx: &egui::Context) {
