@@ -13,6 +13,7 @@ mod theme;
 mod time;
 
 use std::{
+    collections::HashSet,
     path::PathBuf,
     sync::{
         Arc,
@@ -216,6 +217,7 @@ impl App {
         let terms = self.desk.filter_terms();
         ctx.data_mut(|d| d.insert_temp(filter_terms_id(), terms));
         let sessions = self.desk.sessions();
+        let open_count = self.desk.open_count();
         let redeliveries = self.desk.redeliveries();
         let history = self.desk.history();
         let round = self.desk.current();
@@ -240,7 +242,14 @@ impl App {
             .min_size(theme::SIDEBAR_MIN)
             .frame(Frame::new().fill(p.panel).inner_margin(SPACE_M))
             .show_collapsible(ui, &mut sidebar_open, |ui| {
-                self.sidebar(ui, &sessions, &redeliveries, &history, round.as_ref())
+                self.sidebar(
+                    ui,
+                    &sessions,
+                    open_count,
+                    &redeliveries,
+                    &history,
+                    round.as_ref(),
+                )
             });
         self.sidebar_open = sidebar_open;
         egui::CentralPanel::default()
@@ -251,7 +260,7 @@ impl App {
             )
             .show(ui, |ui| {
                 page_column(ui, |ui| match &round {
-                    None => self.empty_state(ui),
+                    None => self.empty_state(ui, open_count, &redeliveries),
                     Some(round) => match (&round.finished, round.step) {
                         (Some(finished), _) => self.finished_page(ui, round, finished),
                         (None, Step::Question(i)) => self.question_page(ui, round, i),
@@ -538,6 +547,7 @@ impl App {
         &mut self,
         ui: &mut egui::Ui,
         sessions: &[SessionView],
+        open_count: usize,
         redeliveries: &[RedeliveryView],
         history: &[HistoryEntry],
         current: Option<&RoundView>,
@@ -551,10 +561,9 @@ impl App {
                     .font(theme::semibold(theme::TEXT_SMALL))
                     .color(p.muted),
             );
-            let open: usize =
-                sessions.iter().map(|s| s.rounds.len()).sum::<usize>() + redeliveries.len();
-            if open > 0 {
-                theme::neutral_chip(ui, &open.to_string());
+            let waiting = open_count + redeliveries.len();
+            if waiting > 0 {
+                theme::neutral_chip(ui, &waiting.to_string());
             }
         });
         ui.add_space(SPACE_XS);
@@ -570,7 +579,7 @@ impl App {
             .max_height(open_height.max(0.0))
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = SPACE_XS;
-                if sessions.is_empty() && redeliveries.is_empty() {
+                if open_count == 0 && redeliveries.is_empty() {
                     let button = egui::Button::new(RichText::new("Nothing waiting").color(p.muted))
                         .selected(current.is_none())
                         .with_class(theme::NAV)
@@ -607,8 +616,31 @@ impl App {
                         self.round_menu(&response, &round.id, &session.label);
                     }
                 }
+                let listed = sessions.iter().map(|s| s.rounds.len()).sum();
+                let hidden = open_count.saturating_sub(listed);
+                if hidden > 0 {
+                    self.hidden_rounds_hint(ui, hidden, listed > 0);
+                }
             });
         self.history_section(ui, history, current);
+    }
+
+    fn hidden_rounds_hint(&mut self, ui: &mut egui::Ui, hidden: usize, others_listed: bool) {
+        let rounds = match hidden {
+            _ if others_listed => "more",
+            1 => "open round",
+            _ => "open rounds",
+        };
+        let text = format!("{hidden} {rounds} hidden by the filter");
+        ui.add_space(SPACE_S);
+        ui.label(
+            RichText::new(text)
+                .size(theme::TEXT_SMALL)
+                .color(theme::of(ui).muted),
+        );
+        if ui.button("Show all").clicked() {
+            self.filter.clear();
+        }
     }
 
     fn filter_field(&mut self, ui: &mut egui::Ui) {
@@ -745,13 +777,46 @@ impl App {
         });
     }
 
-    fn empty_state(&mut self, ui: &mut egui::Ui) {
+    fn empty_state(
+        &mut self,
+        ui: &mut egui::Ui,
+        open_count: usize,
+        redeliveries: &[RedeliveryView],
+    ) {
         let p = theme::of(ui);
         ui.vertical_centered(|ui| {
             ui.add_space(ui.available_height() / 3.0);
             ui.add(icon(icons::INBOX, theme::ICON_EMPTY, p.muted));
             ui.add_space(SPACE_M);
-            ui.heading("No open questions");
+            if open_count == 0 && redeliveries.is_empty() {
+                ui.heading("No open questions");
+            } else {
+                if open_count > 0 {
+                    let rounds = if open_count == 1 {
+                        "round is"
+                    } else {
+                        "rounds are"
+                    };
+                    ui.heading(format!("{open_count} open {rounds} waiting"));
+                }
+                let agents: HashSet<&String> =
+                    redeliveries.iter().flat_map(|r| &r.requesters).collect();
+                let agents = agents.len();
+                if agents > 0 {
+                    let want = if agents == 1 {
+                        "Agent wants"
+                    } else {
+                        "Agents want"
+                    };
+                    ui.heading(format!("{agents} {want} an earlier answer again"));
+                }
+                ui.add_space(SPACE_S);
+                let show = egui::Button::new("Show open rounds").with_class(theme::PRIMARY);
+                if ui.add(show).clicked() {
+                    self.sidebar_open = true;
+                    self.filter.clear();
+                }
+            }
             ui.add_space(SPACE_S);
             ui.label(RichText::new(&self.status).color(p.muted));
             if let Some(token) = &self.config.bearer_token {

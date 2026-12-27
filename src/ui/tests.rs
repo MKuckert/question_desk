@@ -139,6 +139,31 @@ impl Window {
         self.texts.iter().any(|(shown, _)| shown.contains(text))
     }
 
+    fn sidebar_texts(&self) -> Vec<&str> {
+        self.texts
+            .iter()
+            .filter(|(_, rect)| rect.right() < theme::SIDEBAR)
+            .map(|(text, _)| text.as_str())
+            .collect()
+    }
+
+    fn sidebar_shows(&self, text: &str) -> bool {
+        self.sidebar_texts()
+            .iter()
+            .any(|shown| shown.contains(text))
+    }
+
+    fn open_rounds_chip(&self) -> &str {
+        let texts = self.sidebar_texts();
+        let heading = texts.iter().position(|t| *t == "OPEN ROUNDS").unwrap();
+        texts[heading + 1]
+    }
+
+    fn filter(&mut self, text: &str) {
+        self.focus(filter_id());
+        self.type_text(text);
+    }
+
     fn rect_of(&self, text: &str) -> egui::Rect {
         let rects: Vec<_> = self
             .texts
@@ -166,13 +191,26 @@ impl Window {
     fn click_at(&mut self, pos: egui::Pos2, button: egui::PointerButton) {
         self.frame(vec![egui::Event::PointerMoved(pos)], false);
         for pressed in [true, false] {
-            let event = egui::Event::PointerButton {
-                pos,
-                button,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            self.frame(vec![event], false);
+            self.pointer_button(pos, button, pressed);
+        }
+        self.settle();
+    }
+
+    fn pointer_button(&mut self, pos: egui::Pos2, button: egui::PointerButton, pressed: bool) {
+        let event = egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![event], false);
+    }
+
+    fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
+        self.frame(vec![egui::Event::PointerMoved(from)], false);
+        for (pos, pressed) in [(from, true), (to, false)] {
+            self.frame(vec![egui::Event::PointerMoved(pos)], false);
+            self.pointer_button(pos, egui::PointerButton::Primary, pressed);
         }
         self.settle();
     }
@@ -210,11 +248,25 @@ fn ask(desk: &Desk) -> Attachment {
 }
 
 fn ask_question(desk: &Desk, question: serde_json::Value) -> Attachment {
-    let input = crate::schema::parse_ask(serde_json::json!({
-        "ticket": "db-1",
-        "questions": [question]
-    }))
-    .unwrap();
+    ask_round(
+        desk,
+        serde_json::json!({ "ticket": "db-1", "questions": [question] }),
+    )
+}
+
+fn ask_titled(desk: &Desk, title: &str) -> Attachment {
+    ask_round(
+        desk,
+        serde_json::json!({
+            "ticket": title,
+            "title": title,
+            "questions": [{ "question": "Which one?", "header": "Choice" }]
+        }),
+    )
+}
+
+fn ask_round(desk: &Desk, round: serde_json::Value) -> Attachment {
+    let input = crate::schema::parse_ask(round).unwrap();
     desk.ask(input, None).unwrap()
 }
 
@@ -410,6 +462,146 @@ fn a_new_round_raises_the_window_without_taking_the_focus() {
 
     let next = window.frame(vec![], false);
     assert!(next.contains(&ViewportCommand::WindowLevel(WindowLevel::Normal)));
+}
+
+#[test]
+fn a_filter_that_hides_some_open_rounds_says_how_many() {
+    let desk = Desk::default();
+    let _agents = ["Caching", "Database"].map(|title| ask_titled(&desk, title));
+    let mut window = Window::new(desk);
+    assert!(!window.shows("hidden by the filter"));
+
+    window.filter("cach");
+
+    assert_eq!(window.open_rounds_chip(), "2");
+    assert!(window.sidebar_shows("Caching"));
+    assert!(window.sidebar_shows("1 more hidden by the filter"));
+}
+
+#[test]
+fn a_filter_that_hides_every_open_round_does_not_say_nothing_waits() {
+    let desk = Desk::default();
+    let _first = ask_titled(&desk, "Caching");
+    let mut window = Window::new(desk.clone());
+    window.filter("nomatch");
+    assert!(window.sidebar_shows("1 open round hidden by the filter"));
+
+    let _second = ask_titled(&desk, "Database");
+    window.settle();
+
+    assert_eq!(window.open_rounds_chip(), "2");
+    assert!(window.sidebar_shows("2 open rounds hidden by the filter"));
+    assert!(!window.shows("Nothing waiting"));
+}
+
+#[test]
+fn a_new_round_hidden_by_the_filter_is_counted_and_leaves_the_filter_alone() {
+    let desk = Desk::default();
+    let _first = ask_titled(&desk, "Caching");
+    let mut window = Window::new(desk.clone());
+    window.filter("cach");
+    assert_eq!(window.open_rounds_chip(), "1");
+
+    let _agents = ["Database", "Logging"].map(|title| ask_titled(&desk, title));
+    window.settle();
+
+    assert_eq!(window.open_rounds_chip(), "3");
+    assert!(window.sidebar_shows("2 more hidden by the filter"));
+    assert_eq!(window.app.filter, "cach");
+}
+
+#[test]
+fn show_all_clears_the_filter_without_focusing_it() {
+    let desk = Desk::default();
+    let _agents = ["Caching", "Database"].map(|title| ask_titled(&desk, title));
+    let mut window = Window::new(desk);
+    window.filter("nomatch");
+
+    window.click("Show all");
+
+    assert_eq!(window.app.filter, "");
+    assert!(window.sidebar_shows("Caching") && window.sidebar_shows("Database"));
+    assert!(!window.shows("hidden by the filter"));
+    assert!(!window.ctx.memory(|m| m.has_focus(filter_id())));
+}
+
+#[test]
+fn the_empty_page_brings_a_hidden_open_round_into_view() {
+    let desk = Desk::default();
+    let _agent = ask_titled(&desk, "Caching");
+    let mut window = Window::new(desk.clone());
+    window.filter("nomatch");
+    window.app.sidebar_open = false;
+    desk.deselect();
+    window.settle();
+    assert!(!window.shows("No open questions"));
+    assert!(window.shows("1 open round is waiting"));
+
+    window.click("Show open rounds");
+    window.time += 1.0;
+    window.settle();
+
+    assert_eq!(window.app.filter, "");
+    assert!(window.app.sidebar_open);
+    assert!(window.sidebar_shows("Caching"));
+}
+
+#[test]
+fn the_empty_page_names_the_agents_that_want_an_earlier_answer_again() {
+    let dir = tempfile::tempdir().unwrap();
+    store_finished_round(dir.path(), 0);
+    let desk = Desk::with_store(Store::new(dir.path()));
+    let _again = desk.pickup("old", None).unwrap();
+    let mut window = Window::new(desk.clone());
+    assert_eq!(window.open_rounds_chip(), "1");
+    assert!(!window.shows("No open questions"));
+    assert!(!window.shows("Nothing waiting"));
+    assert!(!window.shows("waiting"));
+    assert!(window.shows("1 Agent wants an earlier answer again"));
+
+    let _agents = ["Database", "Logging"].map(|title| ask_titled(&desk, title));
+    desk.deselect();
+    window.settle();
+    assert_eq!(window.open_rounds_chip(), "3");
+    assert!(window.shows("2 open rounds are waiting"));
+    assert!(window.shows("1 Agent wants an earlier answer again"));
+}
+
+#[test]
+fn nothing_open_and_nothing_pending_says_so_with_and_without_a_filter() {
+    let mut window = Window::new(Desk::default());
+    for filter in ["", "nomatch"] {
+        window.filter(filter);
+        assert!(window.sidebar_shows("Nothing waiting"), "{filter:?}");
+        assert!(window.shows("No open questions"), "{filter:?}");
+        assert!(!window.shows("hidden by the filter"), "{filter:?}");
+        assert!(!window.shows("Show open rounds"), "{filter:?}");
+    }
+}
+
+#[test]
+fn the_hint_about_hidden_rounds_fits_the_narrowest_sidebar_in_both_themes() {
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        let desk = Desk::default();
+        let _agents: Vec<_> = (0..12)
+            .map(|n| ask_titled(&desk, &format!("Round-{n}")))
+            .collect();
+        let mut window = Window::new(desk);
+        window.ctx.set_theme(theme);
+        window.filter("nomatch");
+        window.drag(
+            egui::pos2(theme::SIDEBAR, 400.0),
+            egui::pos2(theme::SIDEBAR_MIN, 400.0),
+        );
+
+        let edge = theme::SIDEBAR_MIN - SPACE_M + 1.0;
+        let history_count = window.rect_of("0");
+        assert!(history_count.right() <= edge, "the sidebar is narrow");
+        for text in ["12 open rounds hidden by the filter", "Show all"] {
+            let rect = window.rect_of(text);
+            assert!(rect.left() >= SPACE_M && rect.right() <= edge, "{rect:?}");
+        }
+    }
 }
 
 fn with_token(token: &str) -> Config {
