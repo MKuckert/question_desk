@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "relay": {
+      "commit": "9f0f266b525af23e7c07eb6f085654fce7d39e85",
+      "computedHash": "25f1f590a6715bac85f3cf83313d3e6168fad87a7c699573792992ec2eae15d2",
+      "skillPath": "skills/relay/SKILL.md",
+      "source": "jmfederico/pi-web",
+      "sourceType": "github"
+    },
+    "relay-runner": {
+      "commit": "9f0f266b525af23e7c07eb6f085654fce7d39e85",
+      "computedHash": "98525ec40f9d6aed6d0c35e8d08412cdc9a9459fe313f5449720488e0b8d1aab",
+      "skillPath": "skills/relay-runner/SKILL.md",
+      "source": "jmfederico/pi-web",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

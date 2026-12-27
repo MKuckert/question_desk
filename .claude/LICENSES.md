@@ -8,6 +8,7 @@ Most skills in `skills/` and the agent in `agents/` come from other projects, co
 | `implement`, `implement-spec` | the same commit; changed to review with `more-code-review` | Matt Pocock |
 | `grill-with-desk` | a variant of `grilling` from [mattpocock/skills](https://github.com/mattpocock/skills) | Matt Pocock, Martin Kuckert |
 | `pr` (menu of visuals) | [`show-me`](https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md) from humanlayer/skills; see `skills/pr/CREDITS.md` | HumanLayer |
+| `relay`, `relay-runner` | [jmfederico/pi-web](https://github.com/jmfederico/pi-web/tree/9f0f266b525af23e7c07eb6f085654fce7d39e85/skills) at `9f0f266`, unchanged; added with `npx skills add`, see `skills-lock.json` | Federico Jaramillo Martinez |
 | `ponytail` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail/blob/b6c04480c03e8db2f035751d7c46289779ec3362/skills/ponytail/SKILL.md), closest to `b6c0448`; changed to drop the intensity levels | DietrichGebert |
 | `no-comments`, `agents/comment-sicko.md` | adapted from [open-pstack](https://github.com/ericlitman/open-pstack); see `skills/no-comments/CREDITS.md` | Lauren Tan |
 | `more-code-review` | adapted from [MKuckert/skills](https://github.com/MKuckert/skills/tree/7782f555301b8e22b2514235880923a128b0e902/.agents/skills/more-code-review); see `skills/more-code-review/CREDITS.md` | Martin Kuckert; same text as the repo's `LICENSE` |
@@ -21,6 +22,7 @@ Copyright (c) 2026 Matt Pocock
 Copyright (c) 2026 HumanLayer
 Copyright (c) 2026 DietrichGebert
 Copyright (c) 2026 Lauren Tan
+Copyright (c) 2026 Federico Jaramillo Martinez
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
