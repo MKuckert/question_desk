@@ -15,3 +15,5 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 ## Seeing the UI
 
 To check a UI change visually, run `tools/screenshot.sh [-o OUT.png] [demo rounds…]` and read the PNG it prints (`--help` for details). It captures the Question Desk window only, which keeps the user's other windows private; take every screenshot through it rather than `screencapture` directly.
+
+It works on macOS and on Linux, including cloud sessions without a display. On Linux it needs `xvfb`, `imagemagick`, `libegl1` and `libxkbcommon-x11-0`; if one is missing, the script names it, and `apt-get install` adds it.
