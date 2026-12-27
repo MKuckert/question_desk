@@ -792,7 +792,12 @@ fn a_click_on_any_other_link_copies_its_target_and_says_so() {
 
 #[test]
 fn a_web_link_is_a_valid_http_or_https_url() {
-    for url in ["http://x", "https://x", "hTTpS://x"] {
+    for url in [
+        "http://x",
+        "https://x",
+        "hTTpS://x",
+        "https://x/@user?mail=a@example.com",
+    ] {
         assert!(is_web_link(url), "{url:?}");
     }
     for url in [
@@ -813,6 +818,9 @@ fn a_web_link_is_a_valid_http_or_https_url() {
         "//x",
         "https://a b/../../../etc/hosts",
         "https://a:x/../../../etc/hosts",
+        "https://github.com@example.com",
+        "https://github.com:443@example.com/",
+        "https://:secret@example.com",
         "https://github.com\n\n@example.com",
         "https://example.com/\u{202e}gnp",
         "https://exa\u{200b}mple.com",
@@ -822,11 +830,12 @@ fn a_web_link_is_a_valid_http_or_https_url() {
 }
 
 #[test]
-fn a_copied_link_target_is_shown_escaped() {
+fn a_link_target_is_copied_and_shown_escaped() {
     for mut window in question_page_and_history_with_body("[here](docs/&#x202E;gnp&#10;.exe)") {
         window.click("here");
-        assert_eq!(window.copied, ["docs/\u{202E}gnp\n.exe"]);
-        window.rect_of(&format!(r"{ONLY_WEB_LINKS}docs/\u{{202e}}gnp\u{{a}}.exe"));
+        let escaped = r"docs/\u{202e}gnp\u{a}.exe";
+        assert_eq!(window.copied, [escaped]);
+        window.rect_of(&format!("{ONLY_WEB_LINKS}{escaped}"));
     }
 }
 
