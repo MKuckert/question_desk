@@ -217,7 +217,8 @@ capture_linux() {
     # `import` waits for a mouse click when there is no such window, hence the timeout.
     if timeout 3 import -window "Question Desk" "$shot" 2>"$WORK/capture.log" &&
       [[ "$(identify -format %k "$shot")" -gt 1 ]]; then
-      (umask 077 && cp "$shot" "$OUT")
+      chmod 600 "$shot"
+      mv -f "$shot" "$OUT"
       return
     fi
     sleep 0.2
