@@ -10,16 +10,16 @@ pub fn terms(query: &str) -> Vec<String> {
 
 /// Whether every term occurs in at least one of `texts`.
 pub fn matches<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String]) -> bool {
-    terms.iter().all(|term| {
-        texts
-            .clone()
-            .any(|text| text.to_lowercase().contains(term.as_str()))
-    })
+    terms.iter().all(|term| occurs(texts.clone(), term))
 }
 
 /// Whether at least one term occurs in at least one of `texts`.
 pub fn has_hit<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String]) -> bool {
-    terms.chunks(1).any(|term| matches(texts.clone(), term))
+    terms.iter().any(|term| occurs(texts.clone(), term))
+}
+
+fn occurs<'a>(mut texts: impl Iterator<Item = &'a str>, term: &str) -> bool {
+    texts.any(|text| text.to_lowercase().contains(term))
 }
 
 /// A regular expression that finds any of `terms` literally, the longest one first.

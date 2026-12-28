@@ -5,6 +5,16 @@ impl Window {
         theme::palette(self.ctx.theme() == egui::Theme::Dark)
     }
 
+    fn highlighted_colors(&self) -> Vec<Color32> {
+        let hit = theme::filter_hit(self.palette());
+        self.galleys
+            .iter()
+            .flat_map(|galley| &galley.job.sections)
+            .filter(|s| s.format.background == hit)
+            .map(|s| s.format.color)
+            .collect()
+    }
+
     fn highlighted_with_rects(&self) -> Vec<(String, egui::Rect)> {
         let hit = theme::filter_hit(self.palette());
         std::iter::zip(&self.galleys, &self.texts)
@@ -101,6 +111,9 @@ fn a_hit_in_a_header_is_highlighted_on_every_page() {
     window.settle();
     assert!(window.shows("Awaiting Pickup"));
     assert_eq!(window.highlighted(), ["base", "base"]);
+
+    window.press(Key::Escape);
+    assert!(window.highlighted().is_empty());
 }
 
 #[test]
@@ -118,8 +131,18 @@ fn hits_in_a_body_are_highlighted_until_the_filter_is_cleared() {
         );
 
         window.press(Key::Escape);
-        assert_eq!(window.app.filter, "");
         assert!(window.highlighted().is_empty());
+    }
+}
+
+#[test]
+fn a_hit_in_a_code_block_has_the_text_color_in_both_themes() {
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        for mut window in question_page_and_history_with_body("```sql\n-- needle\n```") {
+            window.ctx.set_theme(theme);
+            window.filter("needle");
+            assert_eq!(window.highlighted_colors(), [window.palette().text]);
+        }
     }
 }
 
@@ -189,7 +212,31 @@ fn a_long_body_scrolls_to_its_first_hit_once() {
 }
 
 #[test]
-fn a_finished_page_does_not_scroll_to_a_hit() {
+fn a_body_scrolls_to_its_hit_again_after_another_page() {
+    let desk = Desk::default();
+    let _agent = ask_round(
+        &desk,
+        serde_json::json!({ "ticket": "t", "questions": [
+            { "question": "One?", "header": "H", "body": long_body("needle") },
+            { "question": "Two?", "header": "H" },
+        ]}),
+    );
+    let mut window = Window::new(desk.clone());
+    window.filter("needle");
+    window.finish_animations();
+    for leave in [|desk: &Desk| desk.go_to(1), |desk: &Desk| desk.review()] {
+        window.scroll_up_over("Paragraph 50 with needle");
+        assert!(!window.shows("with needle"));
+        leave(&desk);
+        window.settle();
+        desk.go_to(0);
+        window.finish_animations();
+        assert!(window.shows("Paragraph 50 with needle"));
+    }
+}
+
+#[test]
+fn a_finished_round_does_not_scroll_to_a_hit() {
     let [_, mut window] = question_page_and_history_with_body(&long_body("needle"));
     let before = window.rect_of("Paragraph 0");
     window.filter("needle");

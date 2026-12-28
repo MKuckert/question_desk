@@ -1220,6 +1220,7 @@ fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
         search.set_active_search_range(Some(2..6));
         let options = CommonMarkOptions {
             use_explicit_uri_scheme: true,
+            search_active_match_bg: Some(theme::filter_hit(&theme::DARK)),
             ..Default::default()
         };
         let mut result = None;
@@ -1241,12 +1242,17 @@ fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
             .shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(rect) if rect.stroke_kind == egui::StrokeKind::Outside => {
-                    Some(rect.rect.height())
+                egui::Shape::Rect(rect)
+                    if rect.stroke_kind == egui::StrokeKind::Outside && !rect.stroke.is_empty() =>
+                {
+                    Some((rect.rect.height(), rect.stroke.color))
                 }
                 _ => None,
             });
-        let highlight = highlight.expect("a frame around the image");
+        let (highlight, color) = highlight.expect("a frame around the image");
+        for (channel, accent) in std::iter::zip(color.to_array(), theme::DARK.accent.to_array()) {
+            assert!(channel.abs_diff(accent) <= 2, "{color:?}");
+        }
         assert!(highlight == height || height == 0.0 && highlight > 0.0);
     }
 }

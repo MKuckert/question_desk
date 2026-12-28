@@ -751,8 +751,11 @@ impl Image {
                     .collect();
 
                 if !match_ys.is_empty() && ui.is_rect_visible(rect) {
-                    let make_opaque =
-                        |c: egui::Color32| egui::Color32::from_rgb(c.r(), c.g(), c.b());
+                    // question-desk patch: the channels are premultiplied, so they are too dark.
+                    let make_opaque = |c: egui::Color32| {
+                        let [r, g, b, _] = c.to_srgba_unmultiplied();
+                        egui::Color32::from_rgb(r, g, b)
+                    };
                     let (stroke_color, stroke_width): (egui::Color32, f32) = if has_active_match {
                         (make_opaque(options.search_active_match_bg(ui)), 2.0)
                     } else {
@@ -863,6 +866,13 @@ impl CodeBlock {
                             options.search_match_bg(ui),
                             options.search_active_match_bg(ui),
                         );
+                        // question-desk patch: syntax colors are hard to read on a match.
+                        for section in &mut job.sections {
+                            let at = section.byte_range.start.0;
+                            if intervals.iter().any(|(range, _)| range.contains(&at)) {
+                                section.format.color = ui.visuals().text_color();
+                            }
+                        }
                     }
 
                     job.wrap.max_width = wrap_width;

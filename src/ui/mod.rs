@@ -160,7 +160,8 @@ struct App {
     hovered_option: Option<HoveredOption>,
     note_focus: Option<NoteFocus>,
     markdown: CommonMarkCache,
-    body_scrolled_for: Option<(QuestionKey, Vec<String>)>,
+    shown_question: Option<QuestionKey>,
+    scroll_to_first_hit: bool,
     images: Images,
     zoom: Option<f32>,
 }
@@ -217,7 +218,8 @@ impl App {
             hovered_option: None,
             note_focus: None,
             markdown: CommonMarkCache::default(),
-            body_scrolled_for: None,
+            shown_question: None,
+            scroll_to_first_hit: false,
             images: Images::default(),
             zoom: None,
         }
@@ -233,6 +235,7 @@ impl App {
             .retain(|key| self.desk.has_round(&key.round, key.round_opened_at));
 
         let terms = self.desk.filter_terms();
+        self.scroll_to_first_hit |= terms != filter_terms(&ctx);
         ctx.data_mut(|d| d.insert_temp(filter_terms_id(), terms));
         let sessions = self.desk.sessions();
         let open_count = self.desk.open_count();
@@ -240,6 +243,12 @@ impl App {
         let history = self.desk.history();
         let round = self.desk.current();
         let open_round = round.as_ref().filter(|r| r.finished.is_none());
+        let shown_question = open_round.and_then(|r| match r.step {
+            Step::Question(i) => Some(QuestionKey::new(r, i)),
+            Step::Review => None,
+        });
+        self.scroll_to_first_hit |= shown_question != self.shown_question;
+        self.shown_question = shown_question;
 
         let p = theme::of(ui);
         let bar = Frame::new()
@@ -1282,8 +1291,8 @@ impl App {
         let key = QuestionKey::new(round, question);
         let id = egui::Id::unique(("body", round.finished.is_some(), &key));
         self.search_body(ui.ctx(), id, body);
-        if round.finished.is_none() {
-            self.scroll_to_first_hit_once(ui.ctx(), id, &key);
+        if round.finished.is_none() && std::mem::take(&mut self.scroll_to_first_hit) {
+            self.scroll_body_to_first_hit(ui.ctx(), id);
         }
         self.markdown.images = ImagesInMarkdown {
             is_loadable: Some(is_loadable),
@@ -1316,12 +1325,7 @@ impl App {
             .take_pending_scroll_to_active_match();
     }
 
-    fn scroll_to_first_hit_once(&mut self, ctx: &egui::Context, id: egui::Id, key: &QuestionKey) {
-        let shown = Some((key.clone(), filter_terms(ctx)));
-        if self.body_scrolled_for == shown {
-            return;
-        }
-        self.body_scrolled_for = shown;
+    fn scroll_body_to_first_hit(&mut self, ctx: &egui::Context, id: egui::Id) {
         let search = self.markdown.search_cache_mut(&id);
         if search.search_ranges.is_empty() {
             return;
