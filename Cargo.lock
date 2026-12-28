@@ -3643,6 +3643,7 @@ dependencies = [
  "egui_commonmark_backend",
  "egui_extras",
  "env_logger",
+ "fancy-regex",
  "fontique",
  "getrandom 0.4.3",
  "image",

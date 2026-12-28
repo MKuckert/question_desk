@@ -17,6 +17,18 @@ pub fn matches<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String
     })
 }
 
+/// Whether at least one term occurs in at least one of `texts`.
+pub fn has_hit<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String]) -> bool {
+    terms.chunks(1).any(|term| matches(texts.clone(), term))
+}
+
+/// A regular expression that finds any of `terms` literally, the longest one first.
+pub fn pattern(terms: &[String]) -> String {
+    let mut terms: Vec<_> = terms.iter().map(|t| fancy_regex::escape(t)).collect();
+    terms.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    terms.join("|")
+}
+
 /// Byte ranges of `text` where any of `terms` occurs, sorted and merged.
 pub fn highlights(text: &str, terms: &[String]) -> Vec<Range<usize>> {
     // Lowercasing can change byte lengths, so map each lowercase byte to its source char.

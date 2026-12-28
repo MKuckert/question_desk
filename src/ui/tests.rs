@@ -1,3 +1,4 @@
+mod filter_hits;
 mod images;
 
 use std::{path::Path, sync::Mutex};
@@ -19,6 +20,7 @@ struct Window {
     texts: Vec<(String, egui::Rect)>,
     galleys: Vec<Arc<egui::Galley>>,
     pictures: Vec<(egui::TextureId, egui::Rect)>,
+    fills: Vec<(Color32, egui::Rect)>,
     copied: Vec<String>,
     opened: Vec<egui::OpenUrl>,
     time: f64,
@@ -43,6 +45,7 @@ impl Window {
             texts: Vec::new(),
             galleys: Vec::new(),
             pictures: Vec::new(),
+            fills: Vec::new(),
             copied: Vec::new(),
             opened: Vec::new(),
             time: 0.0,
@@ -104,6 +107,14 @@ impl Window {
                     let brush = rect.brush.as_ref()?;
                     Some((brush.fill_texture_id, rect.rect))
                 }
+                _ => None,
+            })
+            .collect();
+        self.fills = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some((rect.fill, rect.rect)),
                 _ => None,
             })
             .collect();
