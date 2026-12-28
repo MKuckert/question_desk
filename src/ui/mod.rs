@@ -4,6 +4,8 @@ mod header;
 mod icons;
 mod image_source;
 mod images;
+#[cfg(target_os = "linux")]
+mod linux_emoji_font;
 #[cfg(target_os = "macos")]
 mod macos_text_input;
 mod settings;
@@ -89,6 +91,8 @@ pub fn run(
         Box::new(move |cc| {
             #[cfg(target_os = "macos")]
             macos_text_input::install(&cc.egui_ctx);
+            #[cfg(target_os = "linux")]
+            linux_emoji_font::install(&cc.egui_ctx);
             let zoom = cc
                 .storage
                 .and_then(|s| s.get_string(ZOOM_KEY))
@@ -1556,7 +1560,6 @@ fn key_badge(ui: &mut egui::Ui, key: &str) {
 }
 
 fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
-    let cmd = cmd_symbol();
     let hints: &[(&str, &str)] = match step {
         Step::Question(_) => &[
             ("1–9", "select"),
@@ -1572,7 +1575,7 @@ fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
     ui.horizontal_wrapped(|ui| {
         for (key, label) in hints {
             ui.spacing_mut().item_spacing.x = SPACE_XS;
-            key_badge(ui, &key.replace('⌘', cmd));
+            key_badge(ui, &key_names(key));
             ui.label(RichText::new(*label).size(theme::TEXT_SMALL).color(p.muted));
             ui.add_space(SPACE_M - SPACE_XS);
         }
@@ -1698,6 +1701,17 @@ fn outcome_label(outcome: Outcome) -> &'static str {
 
 fn note_id(round: &RoundId, index: usize) -> egui::Id {
     egui::Id::unique(("note", round, index))
+}
+
+fn key_names(symbols: &str) -> String {
+    if cfg!(target_os = "macos") {
+        symbols.to_owned()
+    } else {
+        symbols
+            .replace('⌘', cmd_symbol())
+            .replace('⇧', "Shift+")
+            .replace('↩', "Enter")
+    }
 }
 
 fn cmd_symbol() -> &'static str {
