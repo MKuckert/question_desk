@@ -168,8 +168,11 @@ fn message_without_token(error: &toml::de::Error, text: &str) -> String {
     let start = error.span().map_or(0, |span| span.start);
     let line_start = text[..start].rfind('\n').map_or(0, |newline| newline + 1);
     let number = text[..start].matches('\n').count() + 1;
-    let before_equals = text[line_start..].split(['=', '\n']).next().unwrap_or("");
-    let message = if before_equals.contains("bearer_token") {
+    let line = text[line_start..].lines().next().unwrap_or("");
+    let first_word = line
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .find(|word| !word.is_empty());
+    let message = if first_word == Some("bearer_token") {
         "`bearer_token` must be set once, as a string in quotes"
     } else {
         error.message()

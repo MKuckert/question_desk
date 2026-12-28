@@ -117,6 +117,7 @@ fn an_error_in_the_token_line_never_shows_the_token() {
         "bearer_token.x = '271828'",
         "bearer_token '271828'",
         "'bearer_token' = 271828",
+        "  bearer_token=271828",
         "bearer_token = 'first'\nbearer_token = '271828'",
     ] {
         let text = format!("port = 8000\n{token_line}\nretention_days = 7\n");
@@ -148,6 +149,9 @@ fn a_token_that_spans_lines_is_not_shown_either() {
 fn an_error_in_another_line_says_what_is_wrong_there() {
     for (line, expected) in [
         ("unknown = 1", "unknown field `unknown`"),
+        ("bearer_tokens = 271828", "unknown field `bearer_tokens`"),
+        ("not_bearer_token = 1", "unknown field `not_bearer_token`"),
+        ("port # not the bearer_token", "key with no value"),
         ("port = 'x' # not the bearer_token", "expected u16"),
         ("port = 70000", "expected u16"),
         ("port =", "expected"),
