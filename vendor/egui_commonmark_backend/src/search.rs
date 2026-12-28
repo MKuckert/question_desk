@@ -91,15 +91,6 @@ pub fn apply_search_highlights(
         return;
     }
 
-    // question-desk patch: a character reference such as `&nGt;` can be longer than its source, so
-    // a match in it can end inside a character of the next text.
-    let intervals: Vec<_> = intervals
-        .iter()
-        .filter(|(range, _)| {
-            job.text.is_char_boundary(range.start) && job.text.is_char_boundary(range.end)
-        })
-        .collect();
-
     let text_len = job.text.len();
     let mut new_sections = Vec::with_capacity(job.sections.len() + intervals.len() * 2);
 
@@ -112,7 +103,7 @@ pub fn apply_search_highlights(
         }
 
         let mut points = vec![sec_start, sec_end];
-        for (range, _) in &intervals {
+        for (range, _) in intervals {
             if range.start > sec_start && range.start < sec_end {
                 points.push(range.start);
             }
@@ -120,6 +111,9 @@ pub fn apply_search_highlights(
                 points.push(range.end);
             }
         }
+        // question-desk patch: a match in `&nGt;`, which is longer than its source, can end inside
+        // a character of the next text.
+        points.retain(|point| job.text.is_char_boundary(*point));
         points.sort_unstable();
         points.dedup();
 
@@ -153,21 +147,6 @@ pub fn apply_search_highlights(
     }
 
     job.sections = new_sections;
-}
-
-/// Weak text and syntax colors are hard to read on the background of a match. Call it after
-/// [`apply_search_highlights`], which gives every match its own section (question-desk patch).
-pub fn recolor_matches(
-    job: &mut LayoutJob,
-    intervals: &[(Range<usize>, bool)],
-    recolor: impl Fn(Color32) -> Color32,
-) {
-    for section in &mut job.sections {
-        let at = section.byte_range.start.0;
-        if intervals.iter().any(|(range, _)| range.contains(&at)) {
-            section.format.color = recolor(section.format.color);
-        }
-    }
 }
 
 /// Like [`search_intervals`], but for content assembled from multiple

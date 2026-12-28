@@ -116,14 +116,13 @@ pub fn label_with_search_highlight(
             .into_layout_job(ui.style(), egui::FontSelection::Default, valign);
         let mut job = std::sync::Arc::unwrap_or_clone(job_arc);
         crate::search::apply_search_highlights(&mut job, intervals, match_bg, active_bg);
-        // question-desk patch
-        crate::search::recolor_matches(&mut job, intervals, |color| {
-            if color == ui.visuals().weak_text_color() {
-                ui.visuals().text_color()
-            } else {
-                color
+        // question-desk patch: weak text is hard to read on a match.
+        for format in job.sections.iter_mut().map(|s| &mut s.format) {
+            let is_match = [match_bg, active_bg].contains(&format.background);
+            if is_match && format.color == ui.visuals().weak_text_color() {
+                format.color = ui.visuals().text_color();
             }
-        });
+        }
         job.into()
     };
 

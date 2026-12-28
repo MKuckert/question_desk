@@ -39,3 +39,6 @@ pub type RenderMathFn = dyn Fn(&mut egui::Ui, &str, bool);
 pub type RenderHtmlFn = dyn Fn(&mut egui::Ui, &str);
 /// Takes [`egui::Ui`] and the code block text to be rendered/used
 pub type RenderCodeBlockFn = dyn Fn(&mut egui::Ui, String);
+/// question-desk patch: draws an image, given its source and its alt text. Returns where it is, and
+/// whether its height is about to change because it is still loading.
+pub type RenderImageFn = fn(&mut egui::Ui, &str, &str) -> (egui::Rect, bool);

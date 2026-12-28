@@ -2,6 +2,7 @@ mod dialogs;
 mod grapheme;
 mod header;
 mod icons;
+mod image_card;
 mod image_source;
 mod images;
 #[cfg(target_os = "linux")]
@@ -13,6 +14,7 @@ mod settings;
 mod tests;
 mod theme;
 mod time;
+mod visible_source;
 
 use std::{
     collections::HashSet,
@@ -29,7 +31,6 @@ use eframe::egui::{
     Sense, Stroke, TextEdit, class::HasClasses as _,
 };
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer, SearchOptions};
-use egui_commonmark_backend::misc::{Images as ImagesInMarkdown, visible_source};
 
 use crate::{
     config::{self, Config},
@@ -44,10 +45,11 @@ use crate::{
 use dialogs::Dialog;
 use grapheme::GraphemeText;
 use icons::{button_icon, icon};
-use image_source::is_loadable;
+use image_card::{draw_image, with_images};
 use images::{Images, QuestionKey};
 use settings::SettingsForm;
 use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS, SPACE_XXS};
+use visible_source::visible_source;
 
 const ZOOM_KEY: &str = "zoom_factor";
 const HISTORY_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
@@ -1300,18 +1302,17 @@ impl App {
         if round.finished.is_none() && std::mem::take(&mut self.scroll_to_first_hit) {
             self.scroll_body_to_first_hit(ui.ctx(), id);
         }
-        self.markdown.images = ImagesInMarkdown {
-            is_loadable: Some(is_loadable),
-            states: self.images.states(ui.ctx(), &key),
-            tapped: None,
-        };
+        self.markdown.image_fn = Some(draw_image);
+        let states = self.images.states(ui.ctx(), &key);
         let hit = theme::filter_hit(theme::of(ui));
-        CommonMarkViewer::new()
-            .explicit_image_uri_scheme(true)
-            .search_match_color(hit)
-            .search_active_match_color(hit)
-            .show_with_id(id, ui, &mut self.markdown, body);
-        if let Some(source) = self.markdown.images.tapped.take() {
+        let (_, tapped) = with_images(ui, states, |ui| {
+            CommonMarkViewer::new()
+                .explicit_image_uri_scheme(true)
+                .search_match_color(hit)
+                .search_active_match_color(hit)
+                .show_with_id(id, ui, &mut self.markdown, body)
+        });
+        if let Some(source) = tapped {
             self.images
                 .load_unless_tapped_too_soon(ui.ctx(), key, source);
         }

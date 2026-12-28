@@ -5,11 +5,10 @@ mod tests;
 
 use std::path::PathBuf;
 
-use egui_commonmark_backend::misc::visible_source;
 use percent_encoding::percent_decode_str;
 use url::Url;
 
-use super::is_web_link;
+use super::{is_web_link, visible_source::visible_source};
 use crate::schema::is_windows_device_name;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

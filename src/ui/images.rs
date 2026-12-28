@@ -17,12 +17,14 @@ use std::{
 use eframe::egui::{
     self, ColorImage, PointerButton, TextureHandle, TextureOptions, load::SizedTexture,
 };
-use egui_commonmark_backend::misc::{ImageState, unambiguous_source};
 use image::{ImageError, ImageFormat, ImageReader, Limits};
 use reqwest::header;
 use url::Url;
 
-use super::{escaped_and_shortened, image_source::ImageSource};
+use super::{
+    escaped_and_shortened, image_card::ImageState, image_source::ImageSource,
+    visible_source::unambiguous_source,
+};
 use crate::{desk::RoundView, store::RoundId};
 
 pub const TEXTURE_NAME: &str = "body-image";
