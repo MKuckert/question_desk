@@ -1481,6 +1481,68 @@ fn hovering_over_a_link_shows_its_full_target() {
     }
 }
 
+#[test]
+fn the_key_hints_stay_readable_and_leave_room_for_the_page_in_the_smallest_window() {
+    let desk = Desk::default();
+    let _agent = ask(&desk);
+    let mut window = Window::new(desk.clone());
+    window.size = theme::WINDOW_MIN;
+    window.settle();
+    assert_key_hints_fit(
+        &window,
+        &["Cancel round", "Back", "Next"],
+        &[
+            ("1–9", "select"),
+            ("Tab", "note"),
+            ("↩", "accept recommendation"),
+            ("⌘↩", "next"),
+            ("⌘⇧↩", "back"),
+            ("Esc", "leave note / cancel"),
+        ],
+    );
+
+    desk.next();
+    window.settle();
+    assert_key_hints_fit(
+        &window,
+        &["Cancel round", "Back", "Submit"],
+        &[("⌘↩", "submit"), ("⌘⇧↩", "back"), ("Esc", "cancel")],
+    );
+}
+
+fn assert_key_hints_fit(window: &Window, buttons: &[&str], hints: &[(&str, &str)]) {
+    let [width, height] = window.size;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window.size.into());
+    for button in buttons {
+        let rect = window.rect_of(button);
+        assert!(screen.contains_rect(rect), "{button:?} {rect:?}");
+        assert!(rect.top() > height / 2.0, "{button:?} {rect:?}");
+    }
+    let mut rows = Vec::new();
+    for (key, label) in hints {
+        let key = window.rect_of(&key_names(key));
+        let label_rect = window.rect_of(label);
+        let (_, badge) = window
+            .fills
+            .iter()
+            .filter(|(_, fill)| fill.contains_rect(key) && fill.width() < width / 2.0)
+            .min_by(|(_, a), (_, b)| a.area().total_cmp(&b.area()))
+            .unwrap();
+        for rect in [*badge, label_rect] {
+            assert!(screen.contains_rect(rect), "{label:?} {rect:?}");
+            assert!(
+                rect.height() < 2.0 * theme::TEXT_SMALL,
+                "{label:?} {rect:?}"
+            );
+        }
+        assert!(badge.right() < label_rect.left(), "{label:?}");
+        assert!(badge.y_range().contains(label_rect.center().y), "{label:?}");
+        rows.push(badge.center().y.round() as i32);
+    }
+    rows.dedup();
+    assert!(rows.len() <= 2, "{rows:?}");
+}
+
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn key_hints_name_the_keys_in_words() {

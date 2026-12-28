@@ -540,12 +540,7 @@ impl App {
         };
 
         let gap = ui.spacing().item_spacing.x;
-        let width = |ui: &egui::Ui, text: &str, font: FontId| {
-            ui.painter()
-                .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
-                .size()
-                .x
-        };
+        let width = |ui: &egui::Ui, text: &str, font: FontId| text_size(ui, text, font).x;
         let body = FontId::proportional(theme::TEXT_BODY);
         let semibold = theme::semibold(theme::TEXT_BODY);
         let mut times = format!("opened {}", time::clock(round.opened_at));
@@ -1736,6 +1731,12 @@ fn selection_mark(ui: &mut egui::Ui, multi_select: bool, selected: bool) {
     }
 }
 
+fn text_size(ui: &egui::Ui, text: &str, font: FontId) -> egui::Vec2 {
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
+        .size()
+}
+
 fn key_badge(ui: &mut egui::Ui, key: &str) {
     let p = theme::of(ui);
     Frame::new()
@@ -1768,8 +1769,19 @@ fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
     ui.horizontal_wrapped(|ui| {
         for (key, label) in hints {
             ui.spacing_mut().item_spacing.x = SPACE_XS;
-            key_badge(ui, &key_names(key));
-            ui.label(RichText::new(*label).size(theme::TEXT_SMALL).color(p.muted));
+            let key = key_names(key);
+            let font = FontId::proportional(theme::TEXT_SMALL);
+            let badge_margin =
+                egui::vec2(theme::KEY_BADGE_PADDING.into(), 0.0) + egui::Vec2::splat(theme::BORDER);
+            let badge = text_size(ui, &key, font.clone()) + 2.0 * badge_margin;
+            let label_width = text_size(ui, label, font).x;
+            let size = egui::vec2(badge.x + SPACE_XS + label_width, badge.y);
+            let layout = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(size, layout, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                key_badge(ui, &key);
+                ui.label(RichText::new(*label).size(theme::TEXT_SMALL).color(p.muted));
+            });
             ui.add_space(SPACE_M - SPACE_XS);
         }
     });
