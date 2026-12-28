@@ -1183,6 +1183,6 @@ fn hovering_over_a_link_shows_its_full_target() {
 
 #[cfg(not(target_os = "macos"))]
 #[test]
-fn key_hints_spell_out_keys_whose_symbols_are_emoji() {
+fn key_hints_name_the_keys_in_words() {
     assert_eq!(key_names("⌘⇧↩"), "Ctrl+Shift+Enter");
 }

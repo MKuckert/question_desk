@@ -1,9 +1,7 @@
-//! Linux: show emoji in color although a monochrome system font has them too.
-//!
-//! For an emoji, eframe's system font provider tries every font that fontconfig sorts under
-//! `sans-serif` before it tries the `emoji` family. DejaVu Sans, FreeSans and Unifont have emoji
-//! glyphs and win there. This provider puts the color emoji font into every fallback chain up
-//! front, behind the bundled fonts and ahead of any font found on demand.
+//! For an emoji, eframe's system font provider tries every font that fontconfig sorts under the
+//! text's generic family (such as `sans-serif`) before it tries the `emoji` family. DejaVu Sans,
+//! FreeSans and Unifont have emoji glyphs and win there. Drop this module when the provider tries
+//! `emoji` first.
 
 use std::sync::Arc;
 
@@ -54,7 +52,7 @@ fn color_emoji_font(fonts: &mut Collection) -> Option<FontInsert> {
             .charmap()
             .and_then(|charmap| charmap.map('😀'))
             .is_some_and(|glyph| glyph != 0);
-        if has_emoji && has_color_glyphs(font.blob.as_ref(), font.index) {
+        if has_emoji && has_color_table(font.blob.as_ref(), font.index) {
             found = Some(font.clone());
             QueryStatus::Stop
         } else {
@@ -71,8 +69,7 @@ fn color_emoji_font(fonts: &mut Collection) -> Option<FontInsert> {
     })
 }
 
-/// Whether the font has a table egui can draw in color.
-fn has_color_glyphs(data: &[u8], index: u32) -> bool {
+fn has_color_table(data: &[u8], index: u32) -> bool {
     skrifa::FontRef::from_index(data, index)
         .is_ok_and(|font| font.colr().is_ok() || font.cbdt().is_ok() || font.sbix().is_ok())
 }
@@ -102,8 +99,7 @@ mod tests {
         fonts
     }
 
-    /// Like eframe on a desktop where a monochrome font with emoji comes first.
-    fn context() -> egui::Context {
+    fn context_with_monochrome_fallback() -> egui::Context {
         let ctx = egui::Context::default();
         ctx.add_font_provider(Arc::new(|_: &FallbackRequest<'_>| {
             Some(FontInsert {
@@ -128,7 +124,7 @@ mod tests {
 
     #[test]
     fn emoji_are_in_color_although_a_monochrome_fallback_font_has_them() {
-        let ctx = context();
+        let ctx = context_with_monochrome_fallback();
         install_from(&ctx, &mut collection(&[COLOR]));
 
         for family in [FontFamily::Proportional, FontFamily::Monospace] {
@@ -145,7 +141,7 @@ mod tests {
 
     #[test]
     fn without_a_color_emoji_font_the_fallback_stays_as_it_is() {
-        let ctx = context();
+        let ctx = context_with_monochrome_fallback();
         install_from(&ctx, &mut collection(&[MONOCHROME]));
 
         assert_eq!(in_color(&ctx, "😀", FontFamily::Proportional), [false]);
