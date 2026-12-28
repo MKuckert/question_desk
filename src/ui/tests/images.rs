@@ -5,13 +5,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use egui_commonmark_backend::misc::unambiguous_source;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_rustls::rustls;
 
 use super::*;
-use crate::ui::images::{QuestionKey, TEXTURE_NAME, Web, decode};
+use crate::ui::{
+    images::{QuestionKey, TEXTURE_NAME, Web, decode},
+    visible_source::unambiguous_source,
+};
 
 const LOAD: &str = "Load image";
 const DEADLINE: Duration = Duration::from_secs(20);

@@ -1,7 +1,7 @@
 mod filter_hits;
 mod images;
 
-use std::{path::Path, sync::Mutex};
+use std::{collections::HashMap, path::Path, sync::Mutex};
 
 use egui::load::{BytesLoadResult, BytesLoader, LoadError};
 
@@ -1072,6 +1072,18 @@ fn rendering_markdown_installs_no_image_loader() {
 }
 
 #[test]
+fn without_a_hook_markdown_requests_no_image() {
+    let ctx = egui::Context::default();
+    let requested = Arc::new(RequestedUris::default());
+    ctx.add_bytes_loader(requested.clone());
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        CommonMarkViewer::new().show(ui, &mut CommonMarkCache::default(), "![Mock](docs/x.png)");
+    });
+    output.textures_delta.clear();
+    assert!(requested.0.lock().unwrap().is_empty());
+}
+
+#[test]
 fn an_image_source_with_a_direction_override_is_shown_escaped() {
     for written in ["docs/\u{202E}gnp.exe", "docs/&#x202E;gnp.exe"] {
         for window in question_page_and_history_with_body(&format!("![Mock]({written})")) {
@@ -1199,22 +1211,26 @@ fn equal_images_in_a_body_do_not_clash() {
 
 #[test]
 fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
-    use egui_commonmark_backend::{CommonMarkOptions, Image, misc::ImageState};
+    use egui_commonmark_backend::{CommonMarkOptions, Image};
+    use image_card::ImageState;
 
     let texture = egui::load::SizedTexture::new(egui::TextureId::User(1), [60.0, 40.0]);
     for (state, expected_height) in [
         (ImageState::NotLoaded, None),
-        (ImageState::Failed("No".to_owned()), None),
+        (
+            ImageState::Failed {
+                escaped_reason: "No".to_owned(),
+            },
+            None,
+        ),
         (ImageState::Loading, Some(0.0)),
         (ImageState::Loaded(texture), Some(40.0)),
     ] {
         let ctx = egui::Context::default();
         theme::install(&ctx);
         let mut cache = CommonMarkCache::default();
-        cache
-            .images
-            .states
-            .insert("docs/x.png".to_owned(), state.clone());
+        cache.image_fn = Some(draw_image);
+        let states = HashMap::from([("docs/x.png".to_owned(), state.clone())]);
         let search = cache.search_cache_mut(&egui::Id::NULL);
         search.set_search_ranges(vec![2..6, 20..24]);
         search.set_active_search_range(Some(2..6));
@@ -1227,7 +1243,9 @@ fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
         let mut output = ctx.run_ui(Default::default(), |ui| {
             let mut image = Image::new("docs/x.png", &options);
             image.push_alt_text("Mock".into(), 2..6);
-            result = Some(image.end(ui, &mut cache, &options, true, 0.0));
+            show_and_take_tapped_source(ui, states.clone(), |ui| {
+                result = Some(image.end(ui, &mut cache, &options, true, 0.0));
+            });
         });
         output.textures_delta.clear();
 

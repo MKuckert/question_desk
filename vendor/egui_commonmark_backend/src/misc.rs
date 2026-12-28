@@ -242,28 +242,20 @@ impl Style {
 
         if self.code {
             text = text.code();
-        } else if (self.strong || matches!(self.heading, Some(0..=3))) && has_bold_family(ui) {
-            // question-desk patch: `strong()` only changes the color, so also use a real bold
-            // face when the app registered one. Code keeps its monospace font.
-            text = text.family(egui::FontFamily::Name(BOLD_FAMILY.into()));
+        } else if self.strong || matches!(self.heading, Some(0..=3)) {
+            // question-desk patch: `strong()` only changes the color.
+            let bold = egui::FontFamily::Name(BOLD_FAMILY.into());
+            if ui.fonts(|f| f.definitions().families.contains_key(&bold)) {
+                text = text.family(bold);
+            }
         }
 
         text
     }
 }
 
-/// The font family used for bold text and headings, if the app registers one
-/// (question-desk patch).
+/// question-desk patch: the font family for bold text and headings, if the app registers it.
 pub const BOLD_FAMILY: &str = "bold";
-
-fn has_bold_family(ui: &Ui) -> bool {
-    ui.ctx().fonts(|fonts| {
-        fonts
-            .definitions()
-            .families
-            .contains_key(&egui::FontFamily::Name(BOLD_FAMILY.into()))
-    })
-}
 
 #[derive(Default)]
 pub struct Link {
@@ -412,238 +404,6 @@ impl Link {
     }
 }
 
-/// What the app knows about an image source (question-desk patch).
-#[derive(Debug, Clone, Default)]
-pub enum ImageState {
-    #[default]
-    NotLoaded,
-    Loading,
-    /// The reason is shown as it is, so the app has to escape untrusted text in it.
-    Failed(String),
-    Loaded(egui::load::SizedTexture),
-}
-
-/// The images of the Markdown that is shown next (question-desk patch).
-#[derive(Debug, Clone, Default)]
-pub struct Images {
-    /// Which sources get a button to load them; none without this function.
-    pub is_loadable: Option<fn(&str) -> bool>,
-    /// By source; [`ImageState::NotLoaded`] for a source that is missing.
-    pub states: HashMap<String, ImageState>,
-    /// The source whose button was tapped.
-    pub tapped: Option<String>,
-}
-
-/// question-desk patch
-const TABLE_IMAGE_WIDTH: f32 = 280.0;
-const PLACEHOLDER_SPACING: f32 = 2.0;
-const PLACEHOLDER_BUTTON_GAP: f32 = 6.0;
-
-/// question-desk patch
-fn rect_on_own_line_or_in_table_row(ui: &mut Ui, height: f32) -> egui::Rect {
-    let mut rect = ui.available_rect_before_wrap();
-    if in_table(ui) {
-        // The grid centers a cell of one line in its row, and egui lets taller content grow
-        // downwards from there, into the next row.
-        rect.min.y = (ui.max_rect().center().y - height / 2.0).round();
-    } else if rect.left() > ui.max_rect().left() {
-        ui.end_row();
-        rect = ui.available_rect_before_wrap();
-    }
-    rect
-}
-
-/// Table cells don't wrap, and offer the width their column had in the last frame: nothing at
-/// first, and more in every frame if two images in a cell both used it (question-desk patch).
-fn in_table(ui: &Ui) -> bool {
-    !ui.layout().main_wrap()
-}
-
-/// question-desk patch
-fn loaded_image(
-    ui: &mut Ui,
-    uri: &str,
-    alt: &str,
-    texture: egui::load::SizedTexture,
-) -> egui::Rect {
-    let in_table = in_table(ui);
-    let max_width = if in_table {
-        TABLE_IMAGE_WIDTH
-    } else {
-        ui.max_rect().width()
-    };
-    let size = texture.size * (max_width / texture.size.x).min(1.0);
-    let rect = rect_on_own_line_or_in_table_row(ui, size.y);
-    let layout = egui::Layout::top_down(egui::Align::LEFT);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
-        if !in_table {
-            ui.set_min_width(max_width);
-        }
-        ui.add(
-            egui::Image::from_texture(texture)
-                .fit_to_exact_size(size)
-                .alt_text(alt),
-        )
-        .on_hover_ui(|ui| {
-            if !alt.trim().is_empty() {
-                ui.label(alt);
-            }
-            ui.monospace(unambiguous_source(uri));
-        })
-        .rect
-    })
-    .inner
-}
-
-/// question-desk patch
-fn image_placeholder(ui: &mut Ui, uri: &str, alt: &str, images: &mut Images) -> egui::Rect {
-    let frame = egui::Frame::group(ui.style()).fill(ui.visuals().extreme_bg_color);
-    let width = if in_table(ui) {
-        TABLE_IMAGE_WIDTH
-    } else {
-        (ui.available_width() - frame.total_margin().sum().x).max(0.0)
-    };
-
-    let state = images.states.get(uri);
-    let loading = matches!(state, Some(ImageState::Loading));
-    let title = if loading {
-        "Loading image…"
-    } else {
-        "Image not loaded"
-    };
-    let mut lines: Vec<egui::WidgetText> = vec![RichText::new(title).small().weak().into()];
-    if !alt.trim().is_empty() {
-        lines.push(alt.into());
-    }
-    lines.push(RichText::new(unambiguous_source(uri)).monospace().into());
-    if let Some(ImageState::Failed(reason)) = state {
-        let color = ui.visuals().warn_fg_color;
-        lines.push(RichText::new(reason).color(color).into());
-    }
-    let has_button = images.is_loadable.is_some_and(|loadable| loadable(uri));
-    let wrap = Some(egui::TextWrapMode::Wrap);
-    let lines: Vec<_> = lines
-        .into_iter()
-        .map(|line| line.into_galley(ui, wrap, width, TextStyle::Body))
-        .collect();
-
-    let mut height = lines.iter().map(|line| line.size().y).sum::<f32>()
-        + PLACEHOLDER_SPACING * (lines.len() - 1) as f32
-        + frame.total_margin().sum().y;
-    if has_button {
-        let text = ui.text_style_height(&TextStyle::Button);
-        height += PLACEHOLDER_BUTTON_GAP
-            + (text + 2.0 * ui.spacing().button_padding.y).max(ui.spacing().interact_size.y);
-    }
-    let rect = rect_on_own_line_or_in_table_row(ui, height);
-
-    let layout = egui::Layout::top_down(egui::Align::LEFT);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
-        frame.show(ui, |ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = PLACEHOLDER_SPACING;
-            for line in lines {
-                ui.label(line);
-            }
-            if has_button {
-                ui.add_space(PLACEHOLDER_BUTTON_GAP - PLACEHOLDER_SPACING);
-                let button = egui::Button::new("Load image");
-                if ui.add_enabled(!loading, button).clicked() {
-                    images.tapped = Some(uri.to_owned());
-                }
-            }
-        });
-    })
-    .response
-    .rect
-}
-
-/// `source` with every character that cannot be seen, or that changes the order of others,
-/// as `\u{…}` (question-desk patch).
-///
-/// Backslashes directly before such an escape, or before a `u{` that `source` itself contains,
-/// are doubled, so the two cannot be confused. All other backslashes stay as they are.
-pub fn visible_source(source: &str) -> String {
-    escaped(source, is_invisible)
-}
-
-/// Like [`visible_source`], but also escapes what a font may not draw or what looks like a space,
-/// so that two different sources never look the same because of such a character (question-desk
-/// patch).
-pub fn unambiguous_source(source: &str) -> String {
-    escaped(source, |c| is_invisible(c) || is_mark_or_blank(c))
-}
-
-/// question-desk patch
-fn escaped(source: &str, is_escaped: fn(char) -> bool) -> String {
-    let mut shown = String::with_capacity(source.len());
-    let mut backslashes = 0;
-    for (i, c) in source.char_indices() {
-        if c == '\\' {
-            backslashes += 1;
-            shown.push(c);
-            continue;
-        }
-        let escape = is_escaped(c);
-        if escape || source[i..].starts_with("u{") {
-            shown.extend(std::iter::repeat_n('\\', backslashes));
-        }
-        backslashes = 0;
-        if escape {
-            shown.extend(c.escape_unicode());
-        } else {
-            shown.push(c);
-        }
-    }
-    shown
-}
-
-/// Control characters, line and paragraph separators, and Unicode's `Default_Ignorable_Code_Point`
-/// and invisible format characters, which include the direction controls (question-desk patch).
-fn is_invisible(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{ad}'
-                | '\u{34f}'
-                | '\u{61c}'
-                | '\u{115f}'..='\u{1160}'
-                | '\u{17b4}'..='\u{17b5}'
-                | '\u{180b}'..='\u{180f}'
-                | '\u{200b}'..='\u{200f}'
-                | '\u{2028}'..='\u{202e}'
-                | '\u{2060}'..='\u{206f}'
-                | '\u{3164}'
-                | '\u{fe00}'..='\u{fe0f}'
-                | '\u{feff}'
-                | '\u{ffa0}'
-                | '\u{fff0}'..='\u{fffb}'
-                | '\u{1bca0}'..='\u{1bca3}'
-                | '\u{1d173}'..='\u{1d17a}'
-                | '\u{e0000}'..='\u{e0fff}'
-        )
-}
-
-/// question-desk patch
-fn is_mark_or_blank(c: char) -> bool {
-    use unicode_general_category::{GeneralCategory, get_general_category};
-    let unusual = matches!(
-        get_general_category(c),
-        GeneralCategory::NonspacingMark
-            | GeneralCategory::SpacingMark
-            | GeneralCategory::EnclosingMark
-            | GeneralCategory::SpaceSeparator
-            | GeneralCategory::Format
-            | GeneralCategory::PrivateUse
-            | GeneralCategory::Unassigned
-    );
-    let miscategorized = matches!(
-        c,
-        '\u{2800}' | '\u{ff9e}'..='\u{ff9f}' | '\u{1d159}' | '\u{1f3fb}'..='\u{1f3ff}'
-    );
-    c != ' ' && (unusual || miscategorized)
-}
-
 pub struct Image {
     pub uri: String,
     pub alt_text: Vec<RichText>,
@@ -680,11 +440,11 @@ impl Image {
         self.alt_src_spans.push(src_span);
     }
 
-    /// Renders the image if the app has loaded it, otherwise a placeholder (question-desk patch).
+    /// Renders the image.
     ///
     /// Returns `(height, scrolled, match_ys)` where:
-    /// - `height` is the rendered height, or `0.0` while the image is loading:
-    ///   that tells the caller that the height is about to change,
+    /// - `height` is `0.0` while the texture is still loading (same semantics
+    ///   as before; the caller uses it to detect unreliable split-point heights),
     /// - `scrolled` is `true` if the active search match fell on this image and
     ///   the view was scrolled to it (the caller should then clear
     ///   `want_scroll_to_active_match`),
@@ -694,7 +454,7 @@ impl Image {
     ///   these so that `sync_active_match` can locate the image on screen.
     #[cfg_attr(
         not(feature = "regex"),
-        expect(unused_variables), // options, want_scroll_to_active_match, content_origin_y,
+        expect(unused_variables), // cache, want_scroll_to_active_match, content_origin_y,
                                   // alt_src_spans only used in the regex-gated search section
     )]
     pub fn end(
@@ -712,15 +472,13 @@ impl Image {
         } = self;
 
         // question-desk patch: upstream loads the image here.
-        let alt_without_style: String = alt_text.iter().map(RichText::text).collect();
-        let state = cache.images.states.get(&uri);
-        let loading = matches!(state, Some(ImageState::Loading));
-        let rect = if let Some(ImageState::Loaded(texture)) = state {
-            loaded_image(ui, &uri, &alt_without_style, *texture)
+        let (rect, is_pending) = if let Some(image_fn) = cache.image_fn {
+            let alt_text: String = alt_text.iter().map(RichText::text).collect();
+            image_fn(ui, &uri, &alt_text)
         } else {
-            image_placeholder(ui, &uri, &alt_without_style, &mut cache.images)
+            (ui.label(&uri).rect, false)
         };
-        let height = if loading { 0.0 } else { rect.height() };
+        let height = if is_pending { 0.0 } else { rect.height() };
 
         // --- Search match highlighting (regex feature only) ---
         #[cfg(feature = "regex")]
@@ -751,11 +509,8 @@ impl Image {
                     .collect();
 
                 if !match_ys.is_empty() && ui.is_rect_visible(rect) {
-                    // question-desk patch: the channels are premultiplied, so they are too dark.
-                    let make_opaque = |c: egui::Color32| {
-                        let [r, g, b, _] = c.to_srgba_unmultiplied();
-                        egui::Color32::from_rgb(r, g, b)
-                    };
+                    // question-desk patch: the premultiplied channels are too dark.
+                    let make_opaque = egui::Color32::to_opaque;
                     let (stroke_color, stroke_width): (egui::Color32, f32) = if has_active_match {
                         (make_opaque(options.search_active_match_bg(ui)), 2.0)
                     } else {
@@ -866,10 +621,12 @@ impl CodeBlock {
                             options.search_match_bg(ui),
                             options.search_active_match_bg(ui),
                         );
-                        // question-desk patch
-                        search::recolor_matches(&mut job, &intervals, |_| {
-                            ui.visuals().text_color()
-                        });
+                        // question-desk patch: syntax colors are hard to read on a match.
+                        for format in job.sections.iter_mut().map(|s| &mut s.format) {
+                            if format.background != egui::Color32::TRANSPARENT {
+                                format.color = ui.visuals().text_color();
+                            }
+                        }
                     }
 
                     job.wrap.max_width = wrap_width;
@@ -1068,8 +825,8 @@ pub struct CommonMarkCache {
 
     link_hooks: HashMap<String, bool>,
     viewers: HashMap<Id, ViewerCache>,
-    /// question-desk patch
-    pub images: Images,
+    /// question-desk patch: draws the images; without it, only their source is shown.
+    pub image_fn: Option<crate::RenderImageFn>,
     pub(self) has_installed_loaders: bool,
 }
 
@@ -1083,7 +840,7 @@ impl Default for CommonMarkCache {
             ts: ThemeSet::load_defaults(),
             link_hooks: HashMap::new(),
             viewers: HashMap::default(),
-            images: Images::default(),
+            image_fn: None, // question-desk patch
             has_installed_loaders: false,
         }
     }
@@ -1858,7 +1615,6 @@ pub fn viewer_cache<'a>(cache: &'a mut CommonMarkCache, id: &Id) -> &'a mut View
 }
 
 /// Should be called before any rendering
-#[cfg_attr(not(feature = "embedded_image"), expect(unused_variables))] // question-desk patch
 pub fn prepare_show(cache: &mut CommonMarkCache, ctx: &egui::Context) {
     if !cache.has_installed_loaders {
         // Even though the install function can be called multiple times, its not the cheapest
@@ -1870,7 +1626,7 @@ pub fn prepare_show(cache: &mut CommonMarkCache, ctx: &egui::Context) {
         #[cfg(feature = "embedded_image")]
         crate::data_url_loader::install_loader(ctx);
 
-        // question-desk patch: upstream installs all image loaders of `egui_extras` here.
+        let _ = ctx; // question-desk patch: upstream installs the loaders of `egui_extras`.
         cache.has_installed_loaders = true;
     }
 
