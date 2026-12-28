@@ -282,6 +282,7 @@ enum Wait {
 }
 
 struct Redelivery {
+    requested_at: Instant,
     requesters: Vec<Requester>,
     decision: watch::Sender<Option<bool>>,
     decided_at: Option<Instant>,
@@ -635,27 +636,27 @@ impl Desk {
         Some(attachment)
     }
 
-    /// Pending Re-delivery Requests, oldest round first.
+    /// Pending Re-delivery Requests, oldest request first.
     pub fn redeliveries(&self) -> Vec<RedeliveryView> {
         let state = self.lock();
-        state
+        let mut pending: Vec<_> = state
             .rounds
             .iter()
-            .filter_map(|round| {
-                let request = round.redelivery.as_ref()?;
-                if request.decided_at.is_some() {
-                    return None;
-                }
-                Some(RedeliveryView {
-                    id: round.id.clone(),
-                    ticket: round.ticket.clone(),
-                    title: round
-                        .title
-                        .clone()
-                        .unwrap_or_else(|| round.questions[0].question.clone()),
-                    requesters: request.requesters.iter().map(|r| r.label.clone()).collect(),
-                    delivered_at: round.delivered_at.unwrap_or(round.opened_at),
-                })
+            .filter_map(|round| Some((round, round.redelivery.as_ref()?)))
+            .filter(|(_, request)| request.decided_at.is_none())
+            .collect();
+        pending.sort_by_key(|(_, request)| request.requested_at);
+        pending
+            .into_iter()
+            .map(|(round, request)| RedeliveryView {
+                id: round.id.clone(),
+                ticket: round.ticket.clone(),
+                title: round
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| round.questions[0].question.clone()),
+                requesters: request.requesters.iter().map(|r| r.label.clone()).collect(),
+                delivered_at: round.delivered_at.unwrap_or(round.opened_at),
             })
             .collect()
     }
@@ -1061,6 +1062,7 @@ impl State {
             DeskEvent::RoundOpened
         };
         let request = round.redelivery.get_or_insert_with(|| Redelivery {
+            requested_at: Instant::now(),
             requesters: Vec::new(),
             decision: watch::channel(None).0,
             decided_at: None,

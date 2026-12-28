@@ -53,6 +53,7 @@ pub const COPY_BUTTON_MIN: Vec2 = vec2(64.0, 0.0);
 pub const DAYS_FIELD: f32 = 56.0;
 pub const FOOTER_BUTTON_MIN: Vec2 = vec2(112.0, 0.0);
 pub const STEP_MIN: Vec2 = vec2(32.0, 28.0);
+pub const PAGE_BANNER_ROWS: usize = 3;
 pub const BODY_MIN_HEIGHT: f32 = 120.0;
 pub const PREVIEW_MAX_HEIGHT: f32 = 420.0;
 

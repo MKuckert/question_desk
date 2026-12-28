@@ -536,7 +536,7 @@ fn an_image_is_dropped_with_its_round() {
     ];
     for delete in deletions {
         let data = tempfile::tempdir().unwrap();
-        store_finished_round(data.path(), 100);
+        store_finished_round(data.path(), "old", 100);
         let stored = data.path().join("rounds/old.json");
         let json = std::fs::read_to_string(&stored).unwrap();
         let mut json: serde_json::Value = serde_json::from_str(&json).unwrap();

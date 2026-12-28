@@ -231,9 +231,9 @@ impl App {
         let bar = Frame::new()
             .fill(p.panel)
             .inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_S as i8));
-        egui::Panel::top("top")
-            .frame(bar)
-            .show(ui, |ui| self.top_bar(ui, round.as_ref()));
+        egui::Panel::top("top").frame(bar).show(ui, |ui| {
+            self.top_bar(ui, round.as_ref(), open_count + redeliveries.len())
+        });
         if let Some(round) = open_round {
             egui::Panel::bottom("footer")
                 .frame(bar.inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_M as i8)))
@@ -256,6 +256,13 @@ impl App {
                 )
             });
         self.sidebar_open = sidebar_open;
+        match redeliveries.split_first() {
+            Some((oldest, others)) if !self.sidebar_open => {
+                self.page_redelivery_banner(ui, oldest, others.len());
+            }
+            // The page's widgets would get new ids when the banner comes or goes, and lose the focus.
+            _ => ui.skip_ahead_auto_ids(1),
+        }
         egui::CentralPanel::default()
             .frame(
                 Frame::new()
@@ -390,13 +397,13 @@ impl App {
         self.desk.close();
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
+    fn top_bar(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>, waiting: usize) {
         ui.horizontal(|ui| {
             let compact = ui.available_width() < header::COMPACT_BELOW;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.top_bar_actions(ui, round, compact);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    self.top_bar_details(ui, round);
+                    self.top_bar_details(ui, round, waiting);
                 });
             });
         });
@@ -451,12 +458,18 @@ impl App {
         }
     }
 
-    fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
+    fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>, waiting: usize) {
         let p = theme::of(ui);
+        let waiting_unseen = !self.sidebar_open && waiting > 0;
         let (toggle, tip) = if self.sidebar_open {
-            (icons::PANEL_CLOSE, "Hide open rounds")
+            (icons::PANEL_CLOSE, "Hide open rounds".to_owned())
+        } else if waiting_unseen {
+            (
+                icons::PANEL_OPEN,
+                format!("Show open rounds ({waiting} waiting)"),
+            )
         } else {
-            (icons::PANEL_OPEN, "Show open rounds")
+            (icons::PANEL_OPEN, "Show open rounds".to_owned())
         };
         if ui
             .add(
@@ -468,6 +481,9 @@ impl App {
             .clicked()
         {
             self.sidebar_open = !self.sidebar_open;
+        }
+        if waiting_unseen {
+            theme::neutral_chip(ui, &waiting.to_string());
         }
         ui.add(icon(icons::LOGO, theme::ICON_LOGO, p.accent));
         let wordmark = RichText::new("Question Desk")
@@ -593,7 +609,7 @@ impl App {
                     }
                 }
                 for request in redeliveries {
-                    self.redelivery_banner(ui, request);
+                    self.redelivery_banner(ui, request, usize::MAX);
                 }
                 for session in sessions {
                     ui.add_space(SPACE_S);
@@ -746,7 +762,42 @@ impl App {
             });
     }
 
-    fn redelivery_banner(&mut self, ui: &mut egui::Ui, request: &RedeliveryView) {
+    fn page_redelivery_banner(
+        &mut self,
+        ui: &mut egui::Ui,
+        oldest: &RedeliveryView,
+        others: usize,
+    ) {
+        let frame = Frame::new().fill(theme::of(ui).bg).inner_margin(Margin {
+            top: SPACE_L as i8,
+            ..Margin::ZERO
+        });
+        egui::Panel::top("redelivery")
+            .frame(frame)
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                page_column(ui, |ui| {
+                    ui.push_id(&oldest.id, |ui| {
+                        self.redelivery_banner(ui, oldest, theme::PAGE_BANNER_ROWS);
+                    });
+                    if others == 0 {
+                        return;
+                    }
+                    let requests = if others == 1 { "request" } else { "requests" };
+                    ui.add_space(SPACE_XS);
+                    if ui.button(format!("{others} more {requests}")).clicked() {
+                        self.sidebar_open = true;
+                    }
+                });
+            });
+    }
+
+    fn redelivery_banner(
+        &mut self,
+        ui: &mut egui::Ui,
+        request: &RedeliveryView,
+        max_text_rows: usize,
+    ) {
         let p = theme::of(ui);
         card_frame(
             theme::tint(p.warn, 0.12),
@@ -756,15 +807,19 @@ impl App {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.add(icon(icons::WARN, theme::ICON, p.warn));
-                ui.label(
-                    RichText::new(format!(
+                let mut text = egui::text::LayoutJob::simple(
+                    format!(
                         "{} wants to receive answers for “{}”, already delivered {}.",
                         request.requesters.join(", "),
                         request.title,
                         time::when(request.delivered_at)
-                    ))
-                    .color(p.text_strong),
+                    ),
+                    body_font(ui),
+                    p.text_strong,
+                    f32::INFINITY,
                 );
+                text.wrap.max_rows = max_text_rows;
+                ui.label(text);
             });
             ui.add_space(SPACE_XS);
             ui.horizontal(|ui| {
