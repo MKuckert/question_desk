@@ -1217,7 +1217,12 @@ fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
     let texture = egui::load::SizedTexture::new(egui::TextureId::User(1), [60.0, 40.0]);
     for (state, expected_height) in [
         (ImageState::NotLoaded, None),
-        (ImageState::Failed("No".to_owned()), None),
+        (
+            ImageState::Failed {
+                escaped_reason: "No".to_owned(),
+            },
+            None,
+        ),
         (ImageState::Loading, Some(0.0)),
         (ImageState::Loaded(texture), Some(40.0)),
     ] {
@@ -1238,8 +1243,9 @@ fn a_search_match_in_the_alt_text_highlights_the_image_in_every_state() {
         let mut output = ctx.run_ui(Default::default(), |ui| {
             let mut image = Image::new("docs/x.png", &options);
             image.push_alt_text("Mock".into(), 2..6);
-            let end = |ui: &mut egui::Ui| image.end(ui, &mut cache, &options, true, 0.0);
-            result = Some(with_images(ui, states.clone(), end).0);
+            show_and_take_tapped_source(ui, states.clone(), |ui| {
+                result = Some(image.end(ui, &mut cache, &options, true, 0.0));
+            });
         });
         output.textures_delta.clear();
 

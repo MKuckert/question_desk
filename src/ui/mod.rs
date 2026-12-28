@@ -45,7 +45,7 @@ use crate::{
 use dialogs::Dialog;
 use grapheme::GraphemeText;
 use icons::{button_icon, icon};
-use image_card::{draw_image, with_images};
+use image_card::{draw_image, show_and_take_tapped_source};
 use images::{Images, QuestionKey};
 use settings::SettingsForm;
 use theme::{SPACE_L, SPACE_M, SPACE_S, SPACE_XS, SPACE_XXS};
@@ -1305,12 +1305,12 @@ impl App {
         self.markdown.image_fn = Some(draw_image);
         let states = self.images.states(ui.ctx(), &key);
         let hit = theme::filter_hit(theme::of(ui));
-        let (_, tapped) = with_images(ui, states, |ui| {
+        let tapped = show_and_take_tapped_source(ui, states, |ui| {
             CommonMarkViewer::new()
                 .explicit_image_uri_scheme(true)
                 .search_match_color(hit)
                 .search_active_match_color(hit)
-                .show_with_id(id, ui, &mut self.markdown, body)
+                .show_with_id(id, ui, &mut self.markdown, body);
         });
         if let Some(source) = tapped {
             self.images

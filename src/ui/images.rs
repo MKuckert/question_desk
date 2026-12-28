@@ -182,7 +182,9 @@ impl State {
     fn shown(&self) -> ImageState {
         match self {
             Self::Loading(_) => ImageState::Loading,
-            Self::Failed(reason) => ImageState::Failed(reason.clone()),
+            Self::Failed(reason) => ImageState::Failed {
+                escaped_reason: reason.clone(),
+            },
             Self::Loaded(texture) => ImageState::Loaded(SizedTexture::from_handle(texture)),
         }
     }

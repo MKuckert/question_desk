@@ -11,39 +11,41 @@ pub enum ImageState {
     #[default]
     NotLoaded,
     Loading,
-    /// The reason is shown as it is, so untrusted text in it has to be escaped.
-    Failed(String),
+    Failed {
+        escaped_reason: String,
+    },
     Loaded(SizedTexture),
 }
 
 #[derive(Clone, Default)]
 struct ShownImages {
-    states: HashMap<String, ImageState>,
+    states_by_source: HashMap<String, ImageState>,
     tapped: Option<String>,
 }
 
-/// Runs `show`, in which [`draw_image`] draws the images as `states` says, by source. Also returns
-/// the source whose button was tapped.
-pub fn with_images<R>(
+pub fn show_and_take_tapped_source(
     ui: &mut egui::Ui,
-    states: HashMap<String, ImageState>,
-    show: impl FnOnce(&mut egui::Ui) -> R,
-) -> (R, Option<String>) {
+    states_by_source: HashMap<String, ImageState>,
+    show_markdown: impl FnOnce(&mut egui::Ui),
+) -> Option<String> {
     let images = ShownImages {
-        states,
+        states_by_source,
         tapped: None,
     };
     ui.data_mut(|data| data.insert_temp(egui::Id::NULL, images));
-    let shown = show(ui);
-    let images = ui.data_mut(|data| data.remove_temp::<ShownImages>(egui::Id::NULL));
-    (shown, images.and_then(|images| images.tapped))
+    show_markdown(ui);
+    ui.data_mut(|data| data.remove_temp::<ShownImages>(egui::Id::NULL))?
+        .tapped
 }
 
-/// An [`egui_commonmark_backend::RenderImageFn`].
 pub fn draw_image(ui: &mut egui::Ui, source: &str, alt: &str) -> (egui::Rect, bool) {
     let state = ui.data_mut(|data| {
         let images = data.get_temp_mut_or_default::<ShownImages>(egui::Id::NULL);
-        images.states.get(source).cloned().unwrap_or_default()
+        images
+            .states_by_source
+            .get(source)
+            .cloned()
+            .unwrap_or_default()
     });
     let rect = match &state {
         ImageState::Loaded(texture) => loaded_image(ui, source, alt, *texture),
@@ -124,9 +126,9 @@ fn image_placeholder(ui: &mut egui::Ui, source: &str, alt: &str, state: &ImageSt
         lines.push(alt.into());
     }
     lines.push(RichText::new(unambiguous_source(source)).monospace().into());
-    if let ImageState::Failed(reason) = state {
+    if let ImageState::Failed { escaped_reason } = state {
         let color = ui.visuals().warn_fg_color;
-        lines.push(RichText::new(reason).color(color).into());
+        lines.push(RichText::new(escaped_reason).color(color).into());
     }
     let has_button = is_loadable(source);
     let wrap = Some(egui::TextWrapMode::Wrap);
