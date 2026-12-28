@@ -387,6 +387,34 @@ fn a_tap_right_after_an_image_appeared_does_nothing() {
 }
 
 #[test]
+fn a_tap_right_after_a_banner_moved_the_page_loads_nothing() {
+    let files = Files::new();
+    let source = files.write("a.png", &png(60, 40));
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching", "Database"]);
+    ask_with_body(&desk, &format!("![Mock](<{source}>)"));
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let tap_does_nothing = |window: &mut Window, change: &str| {
+        window.settle();
+        window.click(LOAD);
+        assert_eq!(window.count("Image not loaded"), 1, "{change}");
+        window.time += 1.0;
+    };
+
+    let _first = desk.pickup("Caching", None).unwrap();
+    tap_does_nothing(&mut window, "the banner appeared");
+    let _second = desk.pickup("Database", None).unwrap();
+    tap_does_nothing(&mut window, "it got a button for more requests");
+    window.click("Decline");
+    tap_does_nothing(&mut window, "the next request moved up");
+    window.click("Decline");
+    tap_does_nothing(&mut window, "the banner went away");
+
+    window.load();
+    assert_eq!(window.textures().len(), 1);
+}
+
+#[test]
 fn the_second_click_of_a_double_click_loads_nothing() {
     let files = Files::new();
     let source = files.write("a.png", &png(60, 40));

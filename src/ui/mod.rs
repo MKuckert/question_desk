@@ -134,6 +134,7 @@ enum NoteFocus {
 
 struct PageBanner {
     request: RedeliveryView,
+    more_requests: bool,
     shown_since: f64,
 }
 
@@ -267,12 +268,20 @@ impl App {
                 )
             });
         self.sidebar_open = sidebar_open;
-        match redeliveries.split_first() {
-            Some((oldest, others)) if !self.sidebar_open => {
+        let on_page = redeliveries.split_first().filter(|_| !self.sidebar_open);
+        let drawn = self
+            .page_banner
+            .as_ref()
+            .map(|b| (&b.request, b.more_requests));
+        if drawn != on_page.map(|(oldest, others)| (oldest, !others.is_empty())) {
+            self.images.ignore_taps_for_a_moment(&ctx);
+        }
+        match on_page {
+            Some((oldest, others)) => {
                 self.page_redelivery_banner(ui, oldest, others.len());
             }
             // The page's widgets would get new ids when the banner comes or goes, and lose the focus.
-            _ => {
+            None => {
                 self.page_banner = None;
                 ui.skip_ahead_auto_ids(1);
             }
@@ -794,6 +803,7 @@ impl App {
         };
         self.page_banner = Some(PageBanner {
             request: oldest.clone(),
+            more_requests: others > 0,
             shown_since,
         });
         let takes_clicks = now - shown_since >= SECONDS_UNTIL_A_DECISION_IS_MEANT;
