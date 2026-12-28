@@ -138,6 +138,8 @@ struct PageBanner {
     shown_since: f64,
 }
 
+const MAX_HITS_IN_BODY: usize = 1000;
+
 struct App {
     desk: Desk,
     server: ServerControl,
@@ -1320,9 +1322,16 @@ impl App {
         search.search_query = pattern;
         search.search_options = SearchOptions::REGEX;
         self.markdown.update_search_matches(&id, body);
-        self.markdown
-            .search_cache_mut(&id)
-            .take_pending_scroll_to_active_match();
+        let search = self.markdown.search_cache_mut(&id);
+        search.search_ranges.dedup_by(|next, last| {
+            let touches = (last.start..=last.end).contains(&next.start);
+            if touches {
+                last.end = last.end.max(next.end);
+            }
+            touches
+        });
+        search.search_ranges.truncate(MAX_HITS_IN_BODY);
+        search.take_pending_scroll_to_active_match();
     }
 
     fn scroll_body_to_first_hit(&mut self, ctx: &egui::Context, id: egui::Id) {

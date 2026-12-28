@@ -4,7 +4,7 @@ This is egui_commonmark_backend 0.27.0 from crates.io (MIT OR Apache-2.0, see th
 <https://github.com/lampsitter/egui_commonmark>), used through `[patch.crates-io]` in the root
 `Cargo.toml`.
 
-There are three changes, all in `src/misc.rs`; the second adds the dependency
+There are three changes, in `src/misc.rs` and `src/search.rs`; the second adds the dependency
 `unicode-general-category` to `Cargo.toml`.
 
 **Bold text** (`Style::to_richtext`): egui's `RichText::strong()` only changes the text color, so
@@ -28,6 +28,7 @@ used for the source of an image, also escapes combining marks and unusual blanks
 **Search matches**: a match in a code block (`CodeBlock::end`) has the normal text color instead of
 its syntax color, which can be too faint on the match's background. The frame around an image with
 a match in its alt text (`Image::end`) has the full match color, not a darkened one.
+`apply_search_highlights` skips a match that would split a character, which made egui panic.
 
 Remove this directory and the `[patch.crates-io]` entry once egui_commonmark renders bold text in
 a bold face itself and lets the app draw images.

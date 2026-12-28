@@ -91,6 +91,15 @@ pub fn apply_search_highlights(
         return;
     }
 
+    // question-desk patch: a character reference such as `&nGt;` can be longer than its source, so
+    // a match in it can end inside a character of the next text.
+    let intervals: Vec<_> = intervals
+        .iter()
+        .filter(|(range, _)| {
+            job.text.is_char_boundary(range.start) && job.text.is_char_boundary(range.end)
+        })
+        .collect();
+
     let text_len = job.text.len();
     let mut new_sections = Vec::with_capacity(job.sections.len() + intervals.len() * 2);
 
@@ -103,7 +112,7 @@ pub fn apply_search_highlights(
         }
 
         let mut points = vec![sec_start, sec_end];
-        for (range, _) in intervals {
+        for (range, _) in &intervals {
             if range.start > sec_start && range.start < sec_end {
                 points.push(range.start);
             }

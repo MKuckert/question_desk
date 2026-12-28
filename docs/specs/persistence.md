@@ -37,7 +37,7 @@ Every Question Round, open or finished, is persisted as one JSON file per round 
 12. As a user, I want a filter field that filters open rounds and History in place, highlighting hits in the opened round, so that I find past decisions. It matches round meta (title, Agent Session, Ticket), Questions (text, header, body), Options (labels, descriptions), and Answers and Notes, drafts included. It doesn't match previews.
     - In an open round, the step bar marks each Question in whose text, header, body, Options or Note a filter term occurs.
     - On the page of an open Question, a long body scrolls to its first hit once, whenever the filter or the shown Question changes. The page of a finished round never scrolls by itself.
-    - Known limit: the filter searches the Markdown source of a body, so it also finds a link's target or an image's source. Such a hit marks the Question but isn't highlighted.
+    - Known limit: the filter searches the Markdown source of a body, so it also finds a link's target or an image's source. Such a hit marks the Question but isn't highlighted. A body highlights at most its first 1,000 hits, so that one full of hits stays fast.
 13. As a user, I want to export a single round (open or finished) as Markdown or JSON through a save dialog.
 
 ### Control and privacy

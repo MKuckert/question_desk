@@ -299,3 +299,29 @@ fn the_step_bar_marks_exactly_the_questions_with_a_hit() {
     window.press(Key::Escape);
     assert!(window.marked_steps().is_empty());
 }
+
+#[test]
+fn a_body_full_of_hits_highlights_a_limited_number_of_them() {
+    let body = format!("```\n{}\n```", "a ".repeat(MAX_HITS_IN_BODY + 500));
+    let [mut window, _] = question_page_and_history_with_body(&body);
+    window.filter("a");
+    assert_eq!(window.highlighted().len(), MAX_HITS_IN_BODY);
+}
+
+#[test]
+fn hits_next_to_each_other_in_a_body_are_highlighted_as_one() {
+    for mut window in question_page_and_history_with_body("aaa b") {
+        window.filter("a");
+        assert_eq!(window.highlighted(), ["aaa"]);
+    }
+}
+
+#[test]
+fn a_hit_in_an_entity_longer_than_its_source_does_not_split_the_next_character() {
+    for body in ["&nGt;é", "&nGt;`é`", "[&nGt;é](https://a.b)", "> &nGt;é"] {
+        for mut window in question_page_and_history_with_body(body) {
+            window.filter("\u{20d2}");
+            assert_eq!(window.highlighted().concat(), "\u{20d2}", "{body}");
+        }
+    }
+}
