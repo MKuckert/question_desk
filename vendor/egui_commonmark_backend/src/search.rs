@@ -155,6 +155,21 @@ pub fn apply_search_highlights(
     job.sections = new_sections;
 }
 
+/// Weak text and syntax colors are hard to read on the background of a match. Call it after
+/// [`apply_search_highlights`], which gives every match its own section (question-desk patch).
+pub fn recolor_matches(
+    job: &mut LayoutJob,
+    intervals: &[(Range<usize>, bool)],
+    recolor: impl Fn(Color32) -> Color32,
+) {
+    for section in &mut job.sections {
+        let at = section.byte_range.start.0;
+        if intervals.iter().any(|(range, _)| range.contains(&at)) {
+            section.format.color = recolor(section.format.color);
+        }
+    }
+}
+
 /// Like [`search_intervals`], but for content assembled from multiple
 /// markdown text events (`chunks`), each with its own local byte range
 /// within the final rendered text and source byte range in the original

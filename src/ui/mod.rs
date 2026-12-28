@@ -162,6 +162,7 @@ struct App {
     hovered_option: Option<HoveredOption>,
     note_focus: Option<NoteFocus>,
     markdown: CommonMarkCache,
+    searched_bodies: HashSet<(QuestionKey, egui::Id)>,
     shown_question: Option<QuestionKey>,
     scroll_to_first_hit: bool,
     images: Images,
@@ -220,6 +221,7 @@ impl App {
             hovered_option: None,
             note_focus: None,
             markdown: CommonMarkCache::default(),
+            searched_bodies: HashSet::new(),
             shown_question: None,
             scroll_to_first_hit: false,
             images: Images::default(),
@@ -235,6 +237,13 @@ impl App {
 
         self.images
             .retain(|key| self.desk.has_round(&key.round, key.round_opened_at));
+        self.searched_bodies.retain(|(key, id)| {
+            let exists = self.desk.has_round(&key.round, key.round_opened_at);
+            if !exists {
+                self.markdown.clear_viewer(id);
+            }
+            exists
+        });
 
         let terms = self.desk.filter_terms();
         self.scroll_to_first_hit |= terms != filter_terms(&ctx);
@@ -1291,7 +1300,8 @@ impl App {
 
     fn markdown_body(&mut self, ui: &mut egui::Ui, round: &RoundView, question: usize, body: &str) {
         let key = QuestionKey::new(round, question);
-        let id = egui::Id::unique(("body", round.finished.is_some(), &key));
+        let id = body_id(round, question);
+        self.searched_bodies.insert((key.clone(), id));
         self.search_body(ui.ctx(), id, body);
         if round.finished.is_none() && std::mem::take(&mut self.scroll_to_first_hit) {
             self.scroll_body_to_first_hit(ui.ctx(), id);
@@ -1922,6 +1932,11 @@ fn filter_terms_id() -> egui::Id {
     egui::Id::unique("filter-terms")
 }
 
+fn body_id(round: &RoundView, question: usize) -> egui::Id {
+    let key = QuestionKey::new(round, question);
+    egui::Id::unique(("body", round.finished.is_some(), key))
+}
+
 fn filter_terms(ctx: &egui::Context) -> Vec<String> {
     ctx.data(|d| d.get_temp(filter_terms_id()))
         .unwrap_or_default()
@@ -1949,7 +1964,9 @@ fn body_font(ui: &egui::Ui) -> FontId {
 fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
     use egui::text::{LayoutJob, TextFormat};
     let terms = filter_terms(ui.ctx());
+    let p = theme::of(ui);
     let plain = TextFormat::simple(font.clone(), color);
+    let hit_color = if color == p.muted { p.text } else { color };
     let mut job = LayoutJob::default();
     let mut at = 0;
     for hit in crate::search::highlights(text, &terms) {
@@ -1958,7 +1975,8 @@ fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text
             &text[hit.clone()],
             0.0,
             TextFormat {
-                background: theme::filter_hit(theme::of(ui)),
+                color: hit_color,
+                background: theme::filter_hit(p),
                 ..plain.clone()
             },
         );

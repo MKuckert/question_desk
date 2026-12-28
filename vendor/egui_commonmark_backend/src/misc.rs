@@ -866,13 +866,10 @@ impl CodeBlock {
                             options.search_match_bg(ui),
                             options.search_active_match_bg(ui),
                         );
-                        // question-desk patch: syntax colors are hard to read on a match.
-                        for section in &mut job.sections {
-                            let at = section.byte_range.start.0;
-                            if intervals.iter().any(|(range, _)| range.contains(&at)) {
-                                section.format.color = ui.visuals().text_color();
-                            }
-                        }
+                        // question-desk patch
+                        search::recolor_matches(&mut job, &intervals, |_| {
+                            ui.visuals().text_color()
+                        });
                     }
 
                     job.wrap.max_width = wrap_width;

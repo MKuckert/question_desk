@@ -136,14 +136,53 @@ fn hits_in_a_body_are_highlighted_until_the_filter_is_cleared() {
 }
 
 #[test]
-fn a_hit_in_a_code_block_has_the_text_color_in_both_themes() {
+fn a_hit_in_faint_text_has_the_text_color_in_both_themes() {
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
-        for mut window in question_page_and_history_with_body("```sql\n-- needle\n```") {
-            window.ctx.set_theme(theme);
-            window.filter("needle");
-            assert_eq!(window.highlighted_colors(), [window.palette().text]);
+        for body in ["```sql\n-- needle\n```", "> A needle"] {
+            for mut window in question_page_and_history_with_body(body) {
+                window.ctx.set_theme(theme);
+                window.filter("needle");
+                assert_eq!(window.highlighted_colors(), [window.palette().text]);
+            }
+        }
+        let desk = Desk::default();
+        let _agent = ask(&desk);
+        desk.toggle_option(0);
+        desk.set_note("a needle");
+        desk.review();
+        let mut window = Window::new(desk);
+        window.ctx.set_theme(theme);
+        window.filter("needle");
+        assert_eq!(window.highlighted_colors(), [window.palette().text], "Note");
+    }
+}
+
+#[test]
+fn a_dotted_capital_i_is_highlighted_in_a_body_like_elsewhere() {
+    for (filter, hit) in [("İSTANBUL", "İstanbul"), ("ali", "ALİ")] {
+        for mut window in question_page_and_history_with_body("İstanbul, ALİ") {
+            window.filter(filter);
+            assert_eq!(window.highlighted(), [hit]);
         }
     }
+}
+
+#[test]
+fn the_searched_body_is_dropped_with_its_round() {
+    let desk = Desk::default();
+    let _agent = ask_question(
+        &desk,
+        serde_json::json!({ "question": "Q?", "header": "H", "body": "needle" }),
+    );
+    let round = desk.current().unwrap();
+    let mut window = Window::new(desk.clone());
+    window.filter("needle");
+    let id = body_id(&round, 0);
+    assert_eq!(window.app.markdown.search_ranges(&id).len(), 1);
+
+    desk.delete(&round.id);
+    window.settle();
+    assert!(window.app.markdown.search_ranges(&id).is_empty());
 }
 
 #[test]

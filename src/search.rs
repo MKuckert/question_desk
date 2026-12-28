@@ -24,9 +24,20 @@ fn occurs<'a>(mut texts: impl Iterator<Item = &'a str>, term: &str) -> bool {
 
 /// A regular expression that finds any of `terms` literally, the longest one first.
 pub fn pattern(terms: &[String]) -> String {
-    let mut terms: Vec<_> = terms.iter().map(|t| fancy_regex::escape(t)).collect();
+    let mut terms: Vec<_> = terms.iter().collect();
     terms.sort_by_key(|t| std::cmp::Reverse(t.len()));
-    terms.join("|")
+    let patterns: Vec<_> = terms.into_iter().map(|t| term_pattern(t)).collect();
+    patterns.join("|")
+}
+
+/// `İ` is the only character whose lowercase is several characters (`i` and a combining dot), which
+/// a case-insensitive regular expression doesn't know.
+fn term_pattern(term: &str) -> String {
+    let pattern = fancy_regex::escape(term).replace("i\u{307}", "(?:i\u{307}|İ)");
+    match pattern.strip_suffix('i') {
+        Some(start) => format!("{start}[iİ]"),
+        None => pattern,
+    }
 }
 
 /// Byte ranges of `text` where any of `terms` occurs, sorted and merged.
