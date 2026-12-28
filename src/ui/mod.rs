@@ -53,6 +53,10 @@ const ZOOM_KEY: &str = "zoom_factor";
 const HISTORY_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
 const FILTER_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
 const MAX_LINK_CHARS_IN_NOTICE: usize = 200;
+const MAX_TITLE_CHARS_ON_PAGE: usize = 80;
+const MAX_AGENT_CHARS_ON_PAGE: usize = 40;
+const MAX_AGENTS_ON_PAGE: usize = 2;
+const SECONDS_UNTIL_A_DECISION_IS_MEANT: f64 = 0.5;
 
 /// Starts the MCP server with `config`, then the window, and blocks until it is closed. If
 /// the config could not be loaded, the server stays off until the user saves the settings.
@@ -128,6 +132,12 @@ enum NoteFocus {
     Leave,
 }
 
+struct PageBanner {
+    request: RedeliveryView,
+    more_requests: bool,
+    shown_since: f64,
+}
+
 struct App {
     desk: Desk,
     server: ServerControl,
@@ -138,6 +148,7 @@ struct App {
     attention: Arc<AtomicBool>,
     restore_window_level: bool,
     sidebar_open: bool,
+    page_banner: Option<PageBanner>,
     history_open: bool,
     history_header_height: f32,
     filter: String,
@@ -193,6 +204,7 @@ impl App {
             attention,
             restore_window_level: false,
             sidebar_open: true,
+            page_banner: None,
             history_open: false,
             history_header_height: theme::HISTORY_HEADER,
             filter: String::new(),
@@ -231,9 +243,9 @@ impl App {
         let bar = Frame::new()
             .fill(p.panel)
             .inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_S as i8));
-        egui::Panel::top("top")
-            .frame(bar)
-            .show(ui, |ui| self.top_bar(ui, round.as_ref()));
+        egui::Panel::top("top").frame(bar).show(ui, |ui| {
+            self.top_bar(ui, round.as_ref(), waiting_count(open_count, &redeliveries))
+        });
         if let Some(round) = open_round {
             egui::Panel::bottom("footer")
                 .frame(bar.inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_M as i8)))
@@ -256,6 +268,24 @@ impl App {
                 )
             });
         self.sidebar_open = sidebar_open;
+        let on_page = redeliveries.split_first().filter(|_| !self.sidebar_open);
+        let drawn = self
+            .page_banner
+            .as_ref()
+            .map(|b| (&b.request, b.more_requests));
+        if drawn != on_page.map(|(oldest, others)| (oldest, !others.is_empty())) {
+            self.images.ignore_taps_for_a_moment(&ctx);
+        }
+        match on_page {
+            Some((oldest, others)) => {
+                self.page_redelivery_banner(ui, oldest, others.len());
+            }
+            // The page's widgets would get new ids when the banner comes or goes, and lose the focus.
+            None => {
+                self.page_banner = None;
+                ui.skip_ahead_auto_ids(1);
+            }
+        }
         egui::CentralPanel::default()
             .frame(
                 Frame::new()
@@ -390,13 +420,13 @@ impl App {
         self.desk.close();
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
+    fn top_bar(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>, waiting: usize) {
         ui.horizontal(|ui| {
             let compact = ui.available_width() < header::COMPACT_BELOW;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.top_bar_actions(ui, round, compact);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    self.top_bar_details(ui, round);
+                    self.top_bar_details(ui, round, waiting);
                 });
             });
         });
@@ -451,12 +481,18 @@ impl App {
         }
     }
 
-    fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>) {
+    fn top_bar_details(&mut self, ui: &mut egui::Ui, round: Option<&RoundView>, waiting: usize) {
         let p = theme::of(ui);
+        let waiting_unseen = !self.sidebar_open && waiting > 0;
         let (toggle, tip) = if self.sidebar_open {
-            (icons::PANEL_CLOSE, "Hide open rounds")
+            (icons::PANEL_CLOSE, "Hide open rounds".to_owned())
+        } else if waiting_unseen {
+            (
+                icons::PANEL_OPEN,
+                format!("Show open rounds ({waiting} waiting)"),
+            )
         } else {
-            (icons::PANEL_OPEN, "Show open rounds")
+            (icons::PANEL_OPEN, "Show open rounds".to_owned())
         };
         if ui
             .add(
@@ -468,6 +504,9 @@ impl App {
             .clicked()
         {
             self.sidebar_open = !self.sidebar_open;
+        }
+        if waiting_unseen {
+            theme::neutral_chip(ui, &waiting.to_string());
         }
         ui.add(icon(icons::LOGO, theme::ICON_LOGO, p.accent));
         let wordmark = RichText::new("Question Desk")
@@ -565,7 +604,7 @@ impl App {
                     .font(theme::semibold(theme::TEXT_SMALL))
                     .color(p.muted),
             );
-            let waiting = open_count + redeliveries.len();
+            let waiting = waiting_count(open_count, redeliveries);
             if waiting > 0 {
                 theme::neutral_chip(ui, &waiting.to_string());
             }
@@ -593,7 +632,12 @@ impl App {
                     }
                 }
                 for request in redeliveries {
-                    self.redelivery_banner(ui, request);
+                    let text = redelivery_text(
+                        &request.requesters.join(", "),
+                        &request.title,
+                        request.delivered_at,
+                    );
+                    self.redelivery_banner(ui, request, &text, true);
                 }
                 for session in sessions {
                     ui.add_space(SPACE_S);
@@ -746,7 +790,67 @@ impl App {
             });
     }
 
-    fn redelivery_banner(&mut self, ui: &mut egui::Ui, request: &RedeliveryView) {
+    fn page_redelivery_banner(
+        &mut self,
+        ui: &mut egui::Ui,
+        oldest: &RedeliveryView,
+        others: usize,
+    ) {
+        let now = ui.input(|i| i.time);
+        let shown_since = match &self.page_banner {
+            Some(banner) if banner.request == *oldest => banner.shown_since,
+            _ => now,
+        };
+        self.page_banner = Some(PageBanner {
+            request: oldest.clone(),
+            more_requests: others > 0,
+            shown_since,
+        });
+        let takes_clicks = now - shown_since >= SECONDS_UNTIL_A_DECISION_IS_MEANT;
+        let full = redelivery_text(
+            &oldest.requesters.join(", "),
+            &oldest.title,
+            oldest.delivered_at,
+        );
+        let short = redelivery_text(
+            &shortened_agents(&oldest.requesters),
+            &shortened_line(&oldest.title, MAX_TITLE_CHARS_ON_PAGE),
+            oldest.delivered_at,
+        );
+        let frame = Frame::new().fill(theme::of(ui).bg).inner_margin(Margin {
+            top: SPACE_L as i8,
+            ..Margin::ZERO
+        });
+        egui::Panel::top("redelivery")
+            .frame(frame)
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                page_column(ui, |ui| {
+                    ui.push_id(&oldest.id, |ui| {
+                        let text = self.redelivery_banner(ui, oldest, &short, takes_clicks);
+                        if short != full {
+                            text.on_hover_text(&full);
+                        }
+                    });
+                    if others == 0 {
+                        return;
+                    }
+                    let requests = if others == 1 { "request" } else { "requests" };
+                    ui.add_space(SPACE_XS);
+                    if ui.button(format!("{others} more {requests}")).clicked() {
+                        self.sidebar_open = true;
+                    }
+                });
+            });
+    }
+
+    fn redelivery_banner(
+        &mut self,
+        ui: &mut egui::Ui,
+        request: &RedeliveryView,
+        text: &str,
+        takes_clicks: bool,
+    ) -> egui::Response {
         let p = theme::of(ui);
         card_frame(
             theme::tint(p.warn, 0.12),
@@ -754,31 +858,25 @@ impl App {
         )
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.add(icon(icons::WARN, theme::ICON, p.warn));
-                ui.label(
-                    RichText::new(format!(
-                        "{} wants to receive answers for “{}”, already delivered {}.",
-                        request.requesters.join(", "),
-                        request.title,
-                        time::when(request.delivered_at)
-                    ))
-                    .color(p.text_strong),
-                );
-            });
+            let text = ui
+                .horizontal_wrapped(|ui| {
+                    ui.add(icon(icons::WARN, theme::ICON, p.warn));
+                    ui.label(RichText::new(text).color(p.text_strong))
+                })
+                .inner;
             ui.add_space(SPACE_XS);
             ui.horizontal(|ui| {
-                if ui
-                    .add(egui::Button::new("Deliver again").with_class(theme::PRIMARY))
-                    .clicked()
-                {
+                let deliver = egui::Button::new("Deliver again").with_class(theme::PRIMARY);
+                if ui.add(deliver).clicked() && takes_clicks {
                     self.desk.deliver_again(&request.id);
                 }
-                if ui.button("Decline").clicked() {
+                if ui.button("Decline").clicked() && takes_clicks {
                     self.desk.decline_redelivery(&request.id);
                 }
             });
-        });
+            text
+        })
+        .inner
     }
 
     fn empty_state(
@@ -1429,15 +1527,43 @@ fn is_web_link(url: &str) -> bool {
 }
 
 fn escaped_and_shortened(text: &str, escape: fn(&str) -> String) -> String {
-    let cheap_to_escape = shortened(text);
-    shortened(&escape(&cheap_to_escape))
+    let cheap_to_escape = shortened(text, MAX_LINK_CHARS_IN_NOTICE);
+    shortened(&escape(&cheap_to_escape), MAX_LINK_CHARS_IN_NOTICE)
 }
 
-fn shortened(text: &str) -> String {
-    match text.char_indices().nth(MAX_LINK_CHARS_IN_NOTICE) {
+fn shortened(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
+}
+
+fn shortened_line(text: &str, max_chars: usize) -> String {
+    let line: Vec<_> = text.split_whitespace().collect();
+    shortened(&line.join(" "), max_chars)
+}
+
+fn shortened_agents(agents: &[String]) -> String {
+    let mut shown: Vec<_> = agents
+        .iter()
+        .take(MAX_AGENTS_ON_PAGE)
+        .map(|agent| shortened_line(agent, MAX_AGENT_CHARS_ON_PAGE))
+        .collect();
+    if agents.len() > MAX_AGENTS_ON_PAGE {
+        shown.push(format!("{} more", agents.len() - MAX_AGENTS_ON_PAGE));
+    }
+    shown.join(", ")
+}
+
+fn redelivery_text(agents: &str, title: &str, delivered_at: SystemTime) -> String {
+    format!(
+        "{agents} wants to receive answers for “{title}”, already delivered {}.",
+        time::when(delivered_at)
+    )
+}
+
+fn waiting_count(open_rounds: usize, redeliveries: &[RedeliveryView]) -> usize {
+    open_rounds + redeliveries.len()
 }
 
 fn card_frame(fill: Color32, stroke: Stroke) -> Frame {

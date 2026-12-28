@@ -112,7 +112,7 @@ impl Images {
         }
     }
 
-    fn ignore_taps_for_a_moment(&mut self, ctx: &egui::Context) {
+    pub fn ignore_taps_for_a_moment(&mut self, ctx: &egui::Context) {
         self.ignore_taps_until = ctx.input(|i| i.time) + SECONDS_UNTIL_NOTHING_MOVES;
     }
 

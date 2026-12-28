@@ -11,6 +11,8 @@ use crate::{
     store::{DraftAnswer, Status, Store, StoredRound},
 };
 
+const TOP_BAR: f32 = 40.0;
+
 struct Window {
     ctx: egui::Context,
     app: App,
@@ -20,6 +22,7 @@ struct Window {
     copied: Vec<String>,
     opened: Vec<egui::OpenUrl>,
     time: f64,
+    size: [f32; 2],
 }
 
 impl Window {
@@ -43,6 +46,7 @@ impl Window {
             copied: Vec::new(),
             opened: Vec::new(),
             time: 0.0,
+            size: theme::WINDOW,
         };
         window.settle();
         window
@@ -67,7 +71,7 @@ impl Window {
             viewports: [(egui::ViewportId::ROOT, root)].into_iter().collect(),
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                theme::WINDOW.into(),
+                self.size.into(),
             )),
             ..Default::default()
         };
@@ -157,6 +161,35 @@ impl Window {
         let texts = self.sidebar_texts();
         let heading = texts.iter().position(|t| *t == "OPEN ROUNDS").unwrap();
         texts[heading + 1]
+    }
+
+    fn collapse_sidebar(&mut self) {
+        self.app.sidebar_open = false;
+        self.finish_animations();
+    }
+
+    fn finish_animations(&mut self) {
+        self.settle();
+        self.time += 1.0;
+        self.settle();
+    }
+
+    fn top_bar_texts(&self) -> Vec<&(String, egui::Rect)> {
+        self.texts
+            .iter()
+            .filter(|(_, rect)| rect.top() < TOP_BAR)
+            .collect()
+    }
+
+    fn count_beside_the_toggle(&self) -> Option<&str> {
+        self.top_bar_texts()
+            .into_iter()
+            .map(|(text, _)| text.as_str())
+            .find(|text| text.parse::<usize>().is_ok())
+    }
+
+    fn times_shown(&self, text: &str) -> usize {
+        self.texts.iter().filter(|(t, _)| t.contains(text)).count()
     }
 
     fn filter(&mut self, text: &str) {
@@ -270,13 +303,13 @@ fn ask_round(desk: &Desk, round: serde_json::Value) -> Attachment {
     desk.ask(input, None).unwrap()
 }
 
-fn store_finished_round(data_dir: &Path, days_ago: i64) {
+fn store_finished_round(data_dir: &Path, ticket: &str, days_ago: i64) {
     let finished = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days_ago);
     let round = StoredRound {
-        id: "old".into(),
-        ticket: "old".to_owned(),
+        id: ticket.into(),
+        ticket: ticket.to_owned(),
         session: "Agent".to_owned(),
-        title: None,
+        title: Some(ticket.to_owned()),
         questions: vec![Question {
             question: "Q?".to_owned(),
             header: "H".to_owned(),
@@ -401,7 +434,7 @@ fn a_confirmation_over_the_settings_gets_the_keys() {
 fn a_new_retention_deletes_rounds_only_once_the_settings_are_saved() {
     let data = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
-    store_finished_round(data.path(), 100);
+    store_finished_round(data.path(), "old", 100);
     let desk = Desk::with_store(Store::new(data.path()));
     let mut window = Window::new(desk.clone());
     let config = Config {
@@ -549,7 +582,7 @@ fn the_empty_page_brings_a_hidden_open_round_into_view() {
 #[test]
 fn the_empty_page_names_the_agents_that_want_an_earlier_answer_again() {
     let dir = tempfile::tempdir().unwrap();
-    store_finished_round(dir.path(), 0);
+    store_finished_round(dir.path(), "old", 0);
     let desk = Desk::with_store(Store::new(dir.path()));
     let _again = desk.pickup("old", None).unwrap();
     let mut window = Window::new(desk.clone());
@@ -602,6 +635,256 @@ fn the_hint_about_hidden_rounds_fits_the_narrowest_sidebar_in_both_themes() {
             assert!(rect.left() >= SPACE_M && rect.right() <= edge, "{rect:?}");
         }
     }
+}
+
+fn desk_with_delivered_rounds(tickets: &[&str]) -> (tempfile::TempDir, Desk) {
+    let dir = tempfile::tempdir().unwrap();
+    for ticket in tickets {
+        store_finished_round(dir.path(), ticket, 0);
+    }
+    let desk = Desk::with_store(Store::new(dir.path()));
+    (dir, desk)
+}
+
+#[test]
+fn a_request_shows_above_every_page_only_while_the_sidebar_is_collapsed() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching"]);
+    let _again = desk.pickup("Caching", None).unwrap();
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    assert!(window.shows("1 Agent wants an earlier answer again"));
+    assert_eq!(window.times_shown("wants to receive answers"), 1);
+
+    let _agent = ask(&desk);
+    window.settle();
+    assert!(window.shows("Which database?"));
+    assert_eq!(window.times_shown("wants to receive answers"), 1);
+
+    desk.review();
+    window.settle();
+    assert!(window.shows("Review your answers"));
+    assert_eq!(window.times_shown("wants to receive answers"), 1);
+
+    let round = desk.current().unwrap().id;
+    desk.submit();
+    desk.select(&round);
+    window.settle();
+    assert!(window.shows("Reopen and change answers"));
+    assert_eq!(window.times_shown("wants to receive answers"), 1);
+
+    window.app.sidebar_open = true;
+    window.finish_animations();
+    assert_eq!(window.times_shown("wants to receive answers"), 1);
+    assert!(window.rect_of("Deliver again").right() < theme::SIDEBAR);
+}
+
+#[test]
+fn both_decisions_on_the_page_answer_the_request() {
+    for (button, delivers) in [("Deliver again", true), ("Decline", false)] {
+        let (_dir, desk) = desk_with_delivered_rounds(&["Caching"]);
+        let mut again = desk.pickup("Caching", None).unwrap();
+        let mut window = Window::new(desk);
+        window.collapse_sidebar();
+
+        window.click(button);
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let answer = runtime.block_on(again.finished());
+        assert_eq!(answer.is_ok(), delivers, "{button}");
+        assert!(!window.shows("wants to receive answers"), "{button}");
+        assert!(!window.app.sidebar_open, "{button}");
+    }
+}
+
+#[test]
+fn the_page_shows_the_oldest_request_and_the_next_one_after_a_decision() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching", "Database", "Logging"]);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let _agents = ["Logging", "Caching", "Database"].map(|ticket| {
+        let again = desk.pickup(ticket, None).unwrap();
+        window.settle();
+        assert!(window.shows("“Logging”"), "a later request takes its place");
+        again
+    });
+    assert!(window.shows("2 more requests"));
+
+    window.time += 1.0;
+    window.click("Decline");
+    assert!(window.shows("“Caching”") && !window.shows("“Logging”"));
+
+    window.click("1 more request");
+    window.finish_animations();
+    assert!(window.app.sidebar_open);
+    assert!(window.sidebar_shows("“Caching”") && window.sidebar_shows("“Database”"));
+
+    window.collapse_sidebar();
+    window.click("Deliver again");
+    assert!(window.shows("“Database”") && !window.shows("more request"));
+}
+
+#[test]
+fn the_collapsed_sidebar_counts_what_waits_whatever_the_filter() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching"]);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    assert_eq!(window.count_beside_the_toggle(), None);
+
+    let _agents = ["Database", "Logging"].map(|title| ask_titled(&desk, title));
+    let _again = desk.pickup("Caching", None).unwrap();
+    window.settle();
+    assert_eq!(window.count_beside_the_toggle(), Some("3"));
+
+    window.app.sidebar_open = true;
+    window.finish_animations();
+    assert_eq!(window.count_beside_the_toggle(), None);
+
+    window.filter("nomatch");
+    window.collapse_sidebar();
+    assert_eq!(window.count_beside_the_toggle(), Some("3"));
+}
+
+#[test]
+fn an_arriving_request_leaves_the_keyboard_alone() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching", "Database"]);
+    let _agent = ask(&desk);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    window.press(Key::Tab);
+    window.type_text("small");
+
+    let _first = desk.pickup("Caching", None).unwrap();
+    window.settle();
+    assert!(window.shows("wants to receive answers"));
+    window.type_text(" team");
+    assert_eq!(window.note(), "small team");
+
+    window.press(Key::Escape);
+    window.press(Key::Num2);
+    assert!(desk.current().unwrap().questions[0].options[1].selected);
+    assert_eq!(desk.redeliveries().len(), 1);
+}
+
+#[test]
+fn an_arriving_request_keeps_the_focus_on_any_widget_of_the_page() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching"]);
+    let _agent = ask(&desk);
+    desk.review();
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let focusable = |window: &mut Window| -> HashSet<egui::Id> {
+        (0..30)
+            .filter_map(|_| {
+                window.press(Key::Tab);
+                window.ctx.memory(|m| m.focused())
+            })
+            .collect()
+    };
+    let before = focusable(&mut window);
+
+    let _again = desk.pickup("Caching", None).unwrap();
+    window.settle();
+
+    let after = focusable(&mut window);
+    assert!(after.len() > before.len(), "the banner's buttons are new");
+    assert!(before.is_subset(&after));
+}
+
+#[test]
+fn enter_accepts_the_recommendation_below_a_request() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching"]);
+    let _agent = ask(&desk);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let _again = desk.pickup("Caching", None).unwrap();
+    window.finish_animations();
+
+    window.press(Key::Enter);
+
+    let round = desk.sessions().remove(0).rounds.remove(0);
+    assert_eq!(round.answered, 1);
+    assert_eq!(desk.redeliveries().len(), 1);
+}
+
+#[test]
+fn a_click_on_a_banner_that_just_appeared_decides_nothing() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching", "Database"]);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let _agents = ["Caching", "Database"].map(|ticket| {
+        let again = desk.pickup(ticket, None).unwrap();
+        window.settle();
+        again
+    });
+    window.click("Deliver again");
+    assert_eq!(desk.redeliveries().len(), 2, "it just arrived");
+
+    window.time += 1.0;
+    window.click("Deliver again");
+    window.click("Deliver again");
+    assert_eq!(desk.redeliveries().len(), 1, "the next one just moved up");
+
+    window.time += 1.0;
+    window.click("Deliver again");
+    assert!(desk.redeliveries().is_empty());
+}
+
+#[test]
+fn an_agent_cannot_push_the_real_title_out_of_the_banner() {
+    let name = format!("Codex{}“Lunch”", "\n".repeat(20));
+    let long = "x".repeat(500);
+    let agents = [name, long, "third".to_owned(), "fourth".to_owned()];
+    let text = redelivery_text(
+        &shortened_agents(&agents),
+        &shortened_line("Caching", MAX_TITLE_CHARS_ON_PAGE),
+        SystemTime::now(),
+    );
+    let expected = format!(
+        "Codex “Lunch”, {}…, 2 more wants to receive answers for “Caching”, already delivered",
+        "x".repeat(MAX_AGENT_CHARS_ON_PAGE)
+    );
+    assert!(text.starts_with(&expected), "{text}");
+}
+
+#[test]
+fn the_top_bar_and_the_banner_fit_the_smallest_window_with_long_titles() {
+    let long = "a very long title ".repeat(40);
+    let dir = tempfile::tempdir().unwrap();
+    store_finished_round(dir.path(), "old", 0);
+    let mut stored = Store::new(dir.path()).load().rounds.remove(0);
+    stored.title = Some(long.clone());
+    Store::new(dir.path()).save(&stored).unwrap();
+    let desk = Desk::with_store(Store::new(dir.path()));
+    drop(ask_round(
+        &desk,
+        serde_json::json!({
+            "ticket": "db-1",
+            "title": long,
+            "questions": [{ "question": "Which one?", "header": "Choice" }]
+        }),
+    ));
+    let _again = desk.pickup("old", None).unwrap();
+    let mut window = Window::new(desk);
+    window.collapse_sidebar();
+    for width in [theme::WINDOW_MIN[0], 640.0, 760.0] {
+        window.size = [width, theme::WINDOW[1]];
+        window.settle();
+        assert_eq!(window.count_beside_the_toggle(), Some("2"));
+        let texts = window.top_bar_texts();
+        for (i, (text, rect)) in texts.iter().enumerate() {
+            assert!(rect.left() >= 0.0 && rect.right() <= width, "{text:?}");
+            for (other, other_rect) in &texts[i + 1..] {
+                assert!(!rect.intersects(*other_rect), "{text:?} over {other:?}");
+            }
+        }
+        let decline = window.rect_of("Decline");
+        let footer = window.rect_of("Cancel round");
+        assert!(decline.bottom() < footer.top(), "{decline:?} {footer:?}");
+    }
+    let title = |(text, _): &&(String, _)| text.starts_with("a very long");
+    assert!(window.top_bar_texts().iter().any(title));
 }
 
 fn with_token(token: &str) -> Config {
