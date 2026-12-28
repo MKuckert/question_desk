@@ -53,6 +53,7 @@ pub const COPY_BUTTON_MIN: Vec2 = vec2(64.0, 0.0);
 pub const DAYS_FIELD: f32 = 56.0;
 pub const FOOTER_BUTTON_MIN: Vec2 = vec2(112.0, 0.0);
 pub const STEP_MIN: Vec2 = vec2(32.0, 28.0);
+pub const STEP_HIT_HEIGHT: f32 = 3.0;
 pub const BODY_MIN_HEIGHT: f32 = 120.0;
 pub const PREVIEW_MAX_HEIGHT: f32 = 420.0;
 
@@ -139,6 +140,10 @@ pub fn pressed(color: Color32) -> Color32 {
 
 pub fn tint(color: Color32, amount: f32) -> Color32 {
     color.gamma_multiply(amount)
+}
+
+pub fn filter_hit(p: &Palette) -> Color32 {
+    tint(p.accent, 0.27)
 }
 
 /// egui's `strong()` only changes the color.
@@ -350,17 +355,18 @@ fn apply(style: &mut Style, p: &Palette) {
 }
 
 pub fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) {
+    let text = egui::RichText::new(text)
+        .font(semibold(TEXT_SMALL))
+        .color(fg);
+    chip_with(ui, text, bg);
+}
+
+pub fn chip_with(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, bg: Color32) {
     Frame::new()
         .fill(bg)
         .corner_radius(RADIUS)
         .inner_margin(Margin::symmetric(SPACE_S as i8, SPACE_XXS as i8))
-        .show(ui, |ui| {
-            ui.label(
-                egui::RichText::new(text)
-                    .font(semibold(TEXT_SMALL))
-                    .color(fg),
-            )
-        });
+        .show(ui, |ui| ui.label(text));
 }
 
 pub fn neutral_chip(ui: &mut egui::Ui, text: &str) {
@@ -486,6 +492,21 @@ mod tests {
             assert!(contrast(p.warn, p.sunken) >= READABLE);
             assert!(contrast(p.on_accent, p.warn) >= READABLE);
             assert!(contrast(p.muted, p.panel) >= READABLE);
+        }
+    }
+
+    #[test]
+    fn a_filter_hit_is_readable_on_every_background() {
+        const READABLE: f32 = 4.5;
+        for p in [DARK, LIGHT] {
+            for bg in [p.bg, p.surface, p.sunken, p.press] {
+                let hit = bg.blend(filter_hit(&p));
+                assert!(contrast(p.text, hit) >= READABLE, "{bg:?}");
+            }
+            for bg in [p.surface, p.sunken] {
+                let link = bg.blend(filter_hit(&p));
+                assert!(contrast(p.accent, link) >= READABLE, "a link on {bg:?}");
+            }
         }
     }
 

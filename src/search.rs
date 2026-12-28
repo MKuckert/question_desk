@@ -10,11 +10,34 @@ pub fn terms(query: &str) -> Vec<String> {
 
 /// Whether every term occurs in at least one of `texts`.
 pub fn matches<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String]) -> bool {
-    terms.iter().all(|term| {
-        texts
-            .clone()
-            .any(|text| text.to_lowercase().contains(term.as_str()))
-    })
+    terms.iter().all(|term| occurs(texts.clone(), term))
+}
+
+/// Whether at least one term occurs in at least one of `texts`.
+pub fn has_hit<'a>(texts: impl Iterator<Item = &'a str> + Clone, terms: &[String]) -> bool {
+    terms.iter().any(|term| occurs(texts.clone(), term))
+}
+
+fn occurs<'a>(mut texts: impl Iterator<Item = &'a str>, term: &str) -> bool {
+    texts.any(|text| text.to_lowercase().contains(term))
+}
+
+/// A regular expression that finds any of `terms` literally, the longest one first.
+pub fn pattern(terms: &[String]) -> String {
+    let mut terms: Vec<_> = terms.iter().collect();
+    terms.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let patterns: Vec<_> = terms.into_iter().map(|t| term_pattern(t)).collect();
+    patterns.join("|")
+}
+
+/// `İ` is the only character whose lowercase is several characters (`i` and a combining dot), which
+/// a case-insensitive regular expression doesn't know.
+fn term_pattern(term: &str) -> String {
+    let pattern = fancy_regex::escape(term).replace("i\u{307}", "(?:i\u{307}|İ)");
+    match pattern.strip_suffix('i') {
+        Some(start) => format!("{start}[iİ]"),
+        None => pattern,
+    }
 }
 
 /// Byte ranges of `text` where any of `terms` occurs, sorted and merged.

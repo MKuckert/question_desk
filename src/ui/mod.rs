@@ -28,7 +28,7 @@ use eframe::egui::{
     self, Color32, FontId, Frame, Key, KeyboardShortcut, Margin, Modifiers, RichText, ScrollArea,
     Sense, Stroke, TextEdit, class::HasClasses as _,
 };
-use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
+use egui_commonmark::{CommonMarkCache, CommonMarkViewer, SearchOptions};
 use egui_commonmark_backend::misc::{Images as ImagesInMarkdown, visible_source};
 
 use crate::{
@@ -138,6 +138,8 @@ struct PageBanner {
     shown_since: f64,
 }
 
+const MAX_HITS_IN_BODY: usize = 1000;
+
 struct App {
     desk: Desk,
     server: ServerControl,
@@ -160,6 +162,9 @@ struct App {
     hovered_option: Option<HoveredOption>,
     note_focus: Option<NoteFocus>,
     markdown: CommonMarkCache,
+    searched_bodies: HashSet<(QuestionKey, egui::Id)>,
+    shown_question: Option<QuestionKey>,
+    scroll_to_first_hit: bool,
     images: Images,
     zoom: Option<f32>,
 }
@@ -216,6 +221,9 @@ impl App {
             hovered_option: None,
             note_focus: None,
             markdown: CommonMarkCache::default(),
+            searched_bodies: HashSet::new(),
+            shown_question: None,
+            scroll_to_first_hit: false,
             images: Images::default(),
             zoom: None,
         }
@@ -229,8 +237,16 @@ impl App {
 
         self.images
             .retain(|key| self.desk.has_round(&key.round, key.round_opened_at));
+        self.searched_bodies.retain(|(key, id)| {
+            let exists = self.desk.has_round(&key.round, key.round_opened_at);
+            if !exists {
+                self.markdown.clear_viewer(id);
+            }
+            exists
+        });
 
         let terms = self.desk.filter_terms();
+        self.scroll_to_first_hit |= terms != filter_terms(&ctx);
         ctx.data_mut(|d| d.insert_temp(filter_terms_id(), terms));
         let sessions = self.desk.sessions();
         let open_count = self.desk.open_count();
@@ -238,6 +254,12 @@ impl App {
         let history = self.desk.history();
         let round = self.desk.current();
         let open_round = round.as_ref().filter(|r| r.finished.is_none());
+        let shown_question = open_round.and_then(|r| match r.step {
+            Step::Question(i) => Some(QuestionKey::new(r, i)),
+            Step::Review => None,
+        });
+        self.scroll_to_first_hit |= shown_question != self.shown_question;
+        self.shown_question = shown_question;
 
         let p = theme::of(ui);
         let bar = Frame::new()
@@ -475,7 +497,7 @@ impl App {
                             .color(p.muted),
                     );
                 }
-                theme::neutral_chip(ui, &round.questions[i].header);
+                header_chip(ui, &round.questions[i].header);
             }
             Step::Review => theme::neutral_chip(ui, "Review"),
         }
@@ -979,7 +1001,11 @@ impl App {
                     .with_class(theme::STEP)
                     .with_class_if(class.unwrap_or_default(), class.is_some())
                     .min_size(theme::STEP_MIN);
-                if ui.add(button).on_hover_text(&question.question).clicked() {
+                let response = ui.add(button).on_hover_text(&question.question);
+                if question.has_filter_hit {
+                    mark_step(ui, response.rect);
+                }
+                if response.clicked() {
                     self.desk.go_to(i);
                 }
             }
@@ -1206,7 +1232,7 @@ impl App {
         let p = theme::of(ui);
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("{}.", index + 1)).color(p.muted));
-            theme::neutral_chip(ui, &question.header);
+            header_chip(ui, &question.header);
             ui.label(marked(
                 ui,
                 &question.question,
@@ -1274,18 +1300,59 @@ impl App {
 
     fn markdown_body(&mut self, ui: &mut egui::Ui, round: &RoundView, question: usize, body: &str) {
         let key = QuestionKey::new(round, question);
+        let id = body_id(round, question);
+        self.searched_bodies.insert((key.clone(), id));
+        self.search_body(ui.ctx(), id, body);
+        if round.finished.is_none() && std::mem::take(&mut self.scroll_to_first_hit) {
+            self.scroll_body_to_first_hit(ui.ctx(), id);
+        }
         self.markdown.images = ImagesInMarkdown {
             is_loadable: Some(is_loadable),
             states: self.images.states(ui.ctx(), &key),
             tapped: None,
         };
+        let hit = theme::filter_hit(theme::of(ui));
         CommonMarkViewer::new()
             .explicit_image_uri_scheme(true)
-            .show(ui, &mut self.markdown, body);
+            .search_match_color(hit)
+            .search_active_match_color(hit)
+            .show_with_id(id, ui, &mut self.markdown, body);
         if let Some(source) = self.markdown.images.tapped.take() {
             self.images
                 .load_unless_tapped_too_soon(ui.ctx(), key, source);
         }
+    }
+
+    fn search_body(&mut self, ctx: &egui::Context, id: egui::Id, body: &str) {
+        let pattern = crate::search::pattern(&filter_terms(ctx));
+        let search = self.markdown.search_cache_mut(&id);
+        if search.search_query == pattern {
+            return;
+        }
+        search.search_query = pattern;
+        search.search_options = SearchOptions::REGEX;
+        self.markdown.update_search_matches(&id, body);
+        let search = self.markdown.search_cache_mut(&id);
+        search.search_ranges.dedup_by(|next, last| {
+            let touches = (last.start..=last.end).contains(&next.start);
+            if touches {
+                last.end = last.end.max(next.end);
+            }
+            touches
+        });
+        search.search_ranges.truncate(MAX_HITS_IN_BODY);
+        search.take_pending_scroll_to_active_match();
+    }
+
+    fn scroll_body_to_first_hit(&mut self, ctx: &egui::Context, id: egui::Id) {
+        let search = self.markdown.search_cache_mut(&id);
+        if search.search_ranges.is_empty() {
+            return;
+        }
+        search.active_match = Some(0);
+        search.sync_active_search_range();
+        search.scroll_to_active_search_match();
+        self.images.ignore_taps_for_a_moment(ctx);
     }
 
     fn review_page(&mut self, ui: &mut egui::Ui, round: &RoundView) {
@@ -1328,7 +1395,7 @@ impl App {
                                 };
                                 ui.add(icon(mark, theme::ICON, color));
                                 ui.label(RichText::new(format!("{}.", i + 1)).color(p.muted));
-                                theme::neutral_chip(ui, &question.header);
+                                header_chip(ui, &question.header);
                                 ui.label(marked(
                                     ui,
                                     &question.question,
@@ -1865,17 +1932,41 @@ fn filter_terms_id() -> egui::Id {
     egui::Id::unique("filter-terms")
 }
 
+fn body_id(round: &RoundView, question: usize) -> egui::Id {
+    let key = QuestionKey::new(round, question);
+    egui::Id::unique(("body", round.finished.is_some(), key))
+}
+
+fn filter_terms(ctx: &egui::Context) -> Vec<String> {
+    ctx.data(|d| d.get_temp(filter_terms_id()))
+        .unwrap_or_default()
+}
+
+fn header_chip(ui: &mut egui::Ui, header: &str) {
+    let p = theme::of(ui);
+    let text = marked(ui, header, theme::semibold(theme::TEXT_SMALL), p.text);
+    theme::chip_with(ui, text, p.press);
+}
+
+fn mark_step(ui: &egui::Ui, step: egui::Rect) {
+    let mark = egui::Rect::from_min_size(
+        step.left_bottom() + egui::vec2(0.0, SPACE_XXS),
+        egui::vec2(step.width(), theme::STEP_HIT_HEIGHT),
+    );
+    ui.painter()
+        .rect_filled(mark, theme::RADIUS, theme::of(ui).accent);
+}
+
 fn body_font(ui: &egui::Ui) -> FontId {
     egui::TextStyle::Body.resolve(ui.style())
 }
 
 fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text::LayoutJob {
     use egui::text::{LayoutJob, TextFormat};
-    let terms: Vec<String> = ui
-        .ctx()
-        .data(|d| d.get_temp(filter_terms_id()))
-        .unwrap_or_default();
+    let terms = filter_terms(ui.ctx());
+    let p = theme::of(ui);
     let plain = TextFormat::simple(font.clone(), color);
+    let hit_color = if color == p.muted { p.text } else { color };
     let mut job = LayoutJob::default();
     let mut at = 0;
     for hit in crate::search::highlights(text, &terms) {
@@ -1884,7 +1975,8 @@ fn marked(ui: &egui::Ui, text: &str, font: FontId, color: Color32) -> egui::text
             &text[hit.clone()],
             0.0,
             TextFormat {
-                background: theme::tint(theme::of(ui).accent, 0.35),
+                color: hit_color,
+                background: theme::filter_hit(p),
                 ..plain.clone()
             },
         );

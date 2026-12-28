@@ -164,6 +164,8 @@ pub struct QuestionView {
     /// itself the Answer or empty.
     pub answer_note: Option<String>,
     pub state: QuestionState,
+    /// Whether any term of the filter occurs in this Question, its Options or its Note.
+    pub has_filter_hit: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -831,6 +833,7 @@ impl Desk {
                     } else {
                         QuestionState::Unanswered
                     },
+                    has_filter_hit: search::has_hit(searched_texts(question, draft), &state.filter),
                     answer,
                     answer_note,
                 }
@@ -1147,18 +1150,12 @@ impl Round {
             .as_deref()
             .into_iter()
             .chain([self.session.as_str(), self.ticket.as_str()]);
-        let questions = self.questions.iter().flat_map(|q| {
-            [q.question.as_str(), q.header.as_str()]
-                .into_iter()
-                .chain(q.body.as_deref())
-                .chain(
-                    q.options
-                        .iter()
-                        .flat_map(|o| [o.label.as_str(), o.description.as_str()]),
-                )
-        });
-        let notes = self.answers.iter().map(|d| d.note.as_str());
-        search::matches(meta.chain(questions).chain(notes), terms)
+        let questions = self
+            .questions
+            .iter()
+            .zip(&self.answers)
+            .flat_map(|(question, draft)| searched_texts(question, draft));
+        search::matches(meta.chain(questions), terms)
     }
 
     fn finish(&mut self, outcome: Outcome) {
@@ -1293,6 +1290,21 @@ impl Round {
                 .collect(),
         }
     }
+}
+
+fn searched_texts<'a>(
+    question: &'a Question,
+    draft: &'a Draft,
+) -> impl Iterator<Item = &'a str> + Clone {
+    let options = question
+        .options
+        .iter()
+        .flat_map(|o| [o.label.as_str(), o.description.as_str()]);
+    [question.question.as_str(), question.header.as_str()]
+        .into_iter()
+        .chain(question.body.as_deref())
+        .chain(options)
+        .chain([draft.note.as_str()])
 }
 
 fn question_result(question: &Question, draft: &Draft) -> QuestionResult {
