@@ -540,7 +540,6 @@ impl App {
         };
 
         let gap = ui.spacing().item_spacing.x;
-        let width = |ui: &egui::Ui, text: &str, font: FontId| text_size(ui, text, font).x;
         let body = FontId::proportional(theme::TEXT_BODY);
         let semibold = theme::semibold(theme::TEXT_BODY);
         let mut times = format!("opened {}", time::clock(round.opened_at));
@@ -554,17 +553,17 @@ impl App {
         let disconnected = !round.connected && round.finished.is_none();
         const WARNING: &str = "Agent disconnected";
         let widths = header::Widths {
-            separator: width(ui, "/", body.clone()),
-            wordmark: width(ui, "Question Desk", semibold.clone()),
-            session: width(ui, &round.session, body.clone()),
+            separator: text_width(ui, "/", body.clone()),
+            wordmark: text_width(ui, "Question Desk", semibold.clone()),
+            session: text_width(ui, &round.session, body.clone()),
             title: round
                 .title
                 .as_deref()
-                .map_or(0.0, |t| width(ui, t, semibold.clone())),
-            times: width(ui, &times, FontId::proportional(theme::TEXT_SMALL)),
+                .map_or(0.0, |t| text_width(ui, t, semibold.clone())),
+            times: text_width(ui, &times, FontId::proportional(theme::TEXT_SMALL)),
             warning_icon: if disconnected { theme::ICON } else { 0.0 },
             warning_text: if disconnected {
-                width(ui, WARNING, body.clone())
+                text_width(ui, WARNING, body.clone())
             } else {
                 0.0
             },
@@ -1731,26 +1730,47 @@ fn selection_mark(ui: &mut egui::Ui, multi_select: bool, selected: bool) {
     }
 }
 
-fn text_size(ui: &egui::Ui, text: &str, font: FontId) -> egui::Vec2 {
+fn text_width(ui: &egui::Ui, text: &str, font: FontId) -> f32 {
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
         .size()
+        .x
 }
 
-fn key_badge(ui: &mut egui::Ui, key: &str) {
+fn key_badge_frame(ui: &egui::Ui) -> Frame {
     let p = theme::of(ui);
     Frame::new()
         .fill(p.sunken)
         .stroke(Stroke::new(theme::BORDER, p.border))
         .corner_radius(theme::RADIUS_MARK)
         .inner_margin(Margin::symmetric(theme::KEY_BADGE_PADDING, 0))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(key)
-                    .font(FontId::proportional(theme::TEXT_SMALL))
-                    .color(p.muted),
-            )
-        });
+}
+
+fn key_badge(ui: &mut egui::Ui, key: &str) {
+    let font = FontId::proportional(theme::TEXT_SMALL);
+    let color = theme::of(ui).muted;
+    key_badge_frame(ui).show(ui, |ui| {
+        ui.label(RichText::new(key).font(font).color(color));
+    });
+}
+
+fn unbreakable_key_hint(ui: &mut egui::Ui, key: &str, label: &str) {
+    let font = FontId::proportional(theme::TEXT_SMALL);
+    let color = theme::of(ui).muted;
+    let badge_width =
+        text_width(ui, key, font.clone()) + key_badge_frame(ui).total_margin().sum().x;
+    let label_width = text_width(ui, label, font.clone());
+    let spacing = ui.spacing();
+    let size = egui::vec2(
+        badge_width + spacing.item_spacing.x + label_width,
+        spacing.interact_size.y,
+    );
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(size, layout, |ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        key_badge(ui, key);
+        ui.label(RichText::new(label).font(font).color(color));
+    });
 }
 
 fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
@@ -1765,23 +1785,10 @@ fn shortcut_hints(ui: &mut egui::Ui, step: Step) {
         ],
         Step::Review => &[("⌘↩", "submit"), ("⌘⇧↩", "back"), ("Esc", "cancel")],
     };
-    let p = theme::of(ui);
     ui.horizontal_wrapped(|ui| {
         for (key, label) in hints {
             ui.spacing_mut().item_spacing.x = SPACE_XS;
-            let key = key_names(key);
-            let font = FontId::proportional(theme::TEXT_SMALL);
-            let badge_margin =
-                egui::vec2(theme::KEY_BADGE_PADDING.into(), 0.0) + egui::Vec2::splat(theme::BORDER);
-            let badge = text_size(ui, &key, font.clone()) + 2.0 * badge_margin;
-            let label_width = text_size(ui, label, font).x;
-            let size = egui::vec2(badge.x + SPACE_XS + label_width, badge.y);
-            let layout = egui::Layout::left_to_right(egui::Align::Center);
-            ui.allocate_ui_with_layout(size, layout, |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                key_badge(ui, &key);
-                ui.label(RichText::new(*label).size(theme::TEXT_SMALL).color(p.muted));
-            });
+            unbreakable_key_hint(ui, &key_names(key), label);
             ui.add_space(SPACE_M - SPACE_XS);
         }
     });

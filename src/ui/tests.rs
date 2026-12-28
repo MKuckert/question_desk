@@ -1518,18 +1518,21 @@ fn assert_key_hints_fit(window: &Window, buttons: &[&str], hints: &[(&str, &str)
         assert!(screen.contains_rect(rect), "{button:?} {rect:?}");
         assert!(rect.top() > height / 2.0, "{button:?} {rect:?}");
     }
+    let row_height = window.ctx.global_style().spacing.interact_size.y;
     let mut rows = Vec::new();
     for (key, label) in hints {
-        let key = window.rect_of(&key_names(key));
+        let key_rect = window.rect_of(&key_names(key));
         let label_rect = window.rect_of(label);
         let (_, badge) = window
             .fills
             .iter()
-            .filter(|(_, fill)| fill.contains_rect(key) && fill.width() < width / 2.0)
+            .filter(|(_, fill)| fill.contains_rect(key_rect) && fill.width() < width / 2.0)
             .min_by(|(_, a), (_, b)| a.area().total_cmp(&b.area()))
             .unwrap();
-        for rect in [*badge, label_rect] {
-            assert!(screen.contains_rect(rect), "{label:?} {rect:?}");
+        assert!(badge.height() <= row_height, "{label:?} {badge:?}");
+        assert!(screen.contains_rect(*badge), "{label:?} {badge:?}");
+        assert!(screen.contains_rect(label_rect), "{label:?} {label_rect:?}");
+        for rect in [key_rect, label_rect] {
             assert!(
                 rect.height() < 2.0 * theme::TEXT_SMALL,
                 "{label:?} {rect:?}"
