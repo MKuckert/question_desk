@@ -53,6 +53,10 @@ const ZOOM_KEY: &str = "zoom_factor";
 const HISTORY_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
 const FILTER_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
 const MAX_LINK_CHARS_IN_NOTICE: usize = 200;
+const MAX_TITLE_CHARS_ON_PAGE: usize = 80;
+const MAX_AGENT_CHARS_ON_PAGE: usize = 40;
+const MAX_AGENTS_ON_PAGE: usize = 2;
+const SECONDS_UNTIL_A_DECISION_IS_MEANT: f64 = 0.5;
 
 /// Starts the MCP server with `config`, then the window, and blocks until it is closed. If
 /// the config could not be loaded, the server stays off until the user saves the settings.
@@ -128,6 +132,11 @@ enum NoteFocus {
     Leave,
 }
 
+struct PageBanner {
+    request: RedeliveryView,
+    shown_since: f64,
+}
+
 struct App {
     desk: Desk,
     server: ServerControl,
@@ -138,6 +147,7 @@ struct App {
     attention: Arc<AtomicBool>,
     restore_window_level: bool,
     sidebar_open: bool,
+    page_banner: Option<PageBanner>,
     history_open: bool,
     history_header_height: f32,
     filter: String,
@@ -193,6 +203,7 @@ impl App {
             attention,
             restore_window_level: false,
             sidebar_open: true,
+            page_banner: None,
             history_open: false,
             history_header_height: theme::HISTORY_HEADER,
             filter: String::new(),
@@ -232,7 +243,7 @@ impl App {
             .fill(p.panel)
             .inner_margin(Margin::symmetric(SPACE_L as i8, SPACE_S as i8));
         egui::Panel::top("top").frame(bar).show(ui, |ui| {
-            self.top_bar(ui, round.as_ref(), open_count + redeliveries.len())
+            self.top_bar(ui, round.as_ref(), waiting_count(open_count, &redeliveries))
         });
         if let Some(round) = open_round {
             egui::Panel::bottom("footer")
@@ -261,7 +272,10 @@ impl App {
                 self.page_redelivery_banner(ui, oldest, others.len());
             }
             // The page's widgets would get new ids when the banner comes or goes, and lose the focus.
-            _ => ui.skip_ahead_auto_ids(1),
+            _ => {
+                self.page_banner = None;
+                ui.skip_ahead_auto_ids(1);
+            }
         }
         egui::CentralPanel::default()
             .frame(
@@ -581,7 +595,7 @@ impl App {
                     .font(theme::semibold(theme::TEXT_SMALL))
                     .color(p.muted),
             );
-            let waiting = open_count + redeliveries.len();
+            let waiting = waiting_count(open_count, redeliveries);
             if waiting > 0 {
                 theme::neutral_chip(ui, &waiting.to_string());
             }
@@ -609,7 +623,12 @@ impl App {
                     }
                 }
                 for request in redeliveries {
-                    self.redelivery_banner(ui, request, usize::MAX);
+                    let text = redelivery_text(
+                        &request.requesters.join(", "),
+                        &request.title,
+                        request.delivered_at,
+                    );
+                    self.redelivery_banner(ui, request, &text, true);
                 }
                 for session in sessions {
                     ui.add_space(SPACE_S);
@@ -768,6 +787,26 @@ impl App {
         oldest: &RedeliveryView,
         others: usize,
     ) {
+        let now = ui.input(|i| i.time);
+        let shown_since = match &self.page_banner {
+            Some(banner) if banner.request == *oldest => banner.shown_since,
+            _ => now,
+        };
+        self.page_banner = Some(PageBanner {
+            request: oldest.clone(),
+            shown_since,
+        });
+        let takes_clicks = now - shown_since >= SECONDS_UNTIL_A_DECISION_IS_MEANT;
+        let full = redelivery_text(
+            &oldest.requesters.join(", "),
+            &oldest.title,
+            oldest.delivered_at,
+        );
+        let short = redelivery_text(
+            &shortened_agents(&oldest.requesters),
+            &shortened_line(&oldest.title, MAX_TITLE_CHARS_ON_PAGE),
+            oldest.delivered_at,
+        );
         let frame = Frame::new().fill(theme::of(ui).bg).inner_margin(Margin {
             top: SPACE_L as i8,
             ..Margin::ZERO
@@ -778,7 +817,10 @@ impl App {
             .show(ui, |ui| {
                 page_column(ui, |ui| {
                     ui.push_id(&oldest.id, |ui| {
-                        self.redelivery_banner(ui, oldest, theme::PAGE_BANNER_ROWS);
+                        let text = self.redelivery_banner(ui, oldest, &short, takes_clicks);
+                        if short != full {
+                            text.on_hover_text(&full);
+                        }
                     });
                     if others == 0 {
                         return;
@@ -796,8 +838,9 @@ impl App {
         &mut self,
         ui: &mut egui::Ui,
         request: &RedeliveryView,
-        max_text_rows: usize,
-    ) {
+        text: &str,
+        takes_clicks: bool,
+    ) -> egui::Response {
         let p = theme::of(ui);
         card_frame(
             theme::tint(p.warn, 0.12),
@@ -805,35 +848,25 @@ impl App {
         )
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.add(icon(icons::WARN, theme::ICON, p.warn));
-                let mut text = egui::text::LayoutJob::simple(
-                    format!(
-                        "{} wants to receive answers for “{}”, already delivered {}.",
-                        request.requesters.join(", "),
-                        request.title,
-                        time::when(request.delivered_at)
-                    ),
-                    body_font(ui),
-                    p.text_strong,
-                    f32::INFINITY,
-                );
-                text.wrap.max_rows = max_text_rows;
-                ui.label(text);
-            });
+            let text = ui
+                .horizontal_wrapped(|ui| {
+                    ui.add(icon(icons::WARN, theme::ICON, p.warn));
+                    ui.label(RichText::new(text).color(p.text_strong))
+                })
+                .inner;
             ui.add_space(SPACE_XS);
             ui.horizontal(|ui| {
-                if ui
-                    .add(egui::Button::new("Deliver again").with_class(theme::PRIMARY))
-                    .clicked()
-                {
+                let deliver = egui::Button::new("Deliver again").with_class(theme::PRIMARY);
+                if ui.add(deliver).clicked() && takes_clicks {
                     self.desk.deliver_again(&request.id);
                 }
-                if ui.button("Decline").clicked() {
+                if ui.button("Decline").clicked() && takes_clicks {
                     self.desk.decline_redelivery(&request.id);
                 }
             });
-        });
+            text
+        })
+        .inner
     }
 
     fn empty_state(
@@ -1484,15 +1517,43 @@ fn is_web_link(url: &str) -> bool {
 }
 
 fn escaped_and_shortened(text: &str, escape: fn(&str) -> String) -> String {
-    let cheap_to_escape = shortened(text);
-    shortened(&escape(&cheap_to_escape))
+    let cheap_to_escape = shortened(text, MAX_LINK_CHARS_IN_NOTICE);
+    shortened(&escape(&cheap_to_escape), MAX_LINK_CHARS_IN_NOTICE)
 }
 
-fn shortened(text: &str) -> String {
-    match text.char_indices().nth(MAX_LINK_CHARS_IN_NOTICE) {
+fn shortened(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
+}
+
+fn shortened_line(text: &str, max_chars: usize) -> String {
+    let line: Vec<_> = text.split_whitespace().collect();
+    shortened(&line.join(" "), max_chars)
+}
+
+fn shortened_agents(agents: &[String]) -> String {
+    let mut shown: Vec<_> = agents
+        .iter()
+        .take(MAX_AGENTS_ON_PAGE)
+        .map(|agent| shortened_line(agent, MAX_AGENT_CHARS_ON_PAGE))
+        .collect();
+    if agents.len() > MAX_AGENTS_ON_PAGE {
+        shown.push(format!("{} more", agents.len() - MAX_AGENTS_ON_PAGE));
+    }
+    shown.join(", ")
+}
+
+fn redelivery_text(agents: &str, title: &str, delivered_at: SystemTime) -> String {
+    format!(
+        "{agents} wants to receive answers for “{title}”, already delivered {}.",
+        time::when(delivered_at)
+    )
+}
+
+fn waiting_count(open_rounds: usize, redeliveries: &[RedeliveryView]) -> usize {
+    open_rounds + redeliveries.len()
 }
 
 fn card_frame(fill: Color32, stroke: Stroke) -> Frame {

@@ -11,6 +11,8 @@ use crate::{
     store::{DraftAnswer, Status, Store, StoredRound},
 };
 
+const TOP_BAR: f32 = 40.0;
+
 struct Window {
     ctx: egui::Context,
     app: App,
@@ -175,7 +177,7 @@ impl Window {
     fn top_bar_texts(&self) -> Vec<&(String, egui::Rect)> {
         self.texts
             .iter()
-            .filter(|(_, rect)| rect.top() < theme::HISTORY_HEADER)
+            .filter(|(_, rect)| rect.top() < TOP_BAR)
             .collect()
     }
 
@@ -709,6 +711,7 @@ fn the_page_shows_the_oldest_request_and_the_next_one_after_a_decision() {
     });
     assert!(window.shows("2 more requests"));
 
+    window.time += 1.0;
     window.click("Decline");
     assert!(window.shows("“Caching”") && !window.shows("“Logging”"));
 
@@ -787,6 +790,62 @@ fn an_arriving_request_keeps_the_focus_on_any_widget_of_the_page() {
     let after = focusable(&mut window);
     assert!(after.len() > before.len(), "the banner's buttons are new");
     assert!(before.is_subset(&after));
+}
+
+#[test]
+fn enter_accepts_the_recommendation_below_a_request() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching"]);
+    let _agent = ask(&desk);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let _again = desk.pickup("Caching", None).unwrap();
+    window.finish_animations();
+
+    window.press(Key::Enter);
+
+    let round = desk.sessions().remove(0).rounds.remove(0);
+    assert_eq!(round.answered, 1);
+    assert_eq!(desk.redeliveries().len(), 1);
+}
+
+#[test]
+fn a_click_on_a_banner_that_just_appeared_decides_nothing() {
+    let (_dir, desk) = desk_with_delivered_rounds(&["Caching", "Database"]);
+    let mut window = Window::new(desk.clone());
+    window.collapse_sidebar();
+    let _agents = ["Caching", "Database"].map(|ticket| {
+        let again = desk.pickup(ticket, None).unwrap();
+        window.settle();
+        again
+    });
+    window.click("Deliver again");
+    assert_eq!(desk.redeliveries().len(), 2, "it just arrived");
+
+    window.time += 1.0;
+    window.click("Deliver again");
+    window.click("Deliver again");
+    assert_eq!(desk.redeliveries().len(), 1, "the next one just moved up");
+
+    window.time += 1.0;
+    window.click("Deliver again");
+    assert!(desk.redeliveries().is_empty());
+}
+
+#[test]
+fn an_agent_cannot_push_the_real_title_out_of_the_banner() {
+    let name = format!("Codex{}“Lunch”", "\n".repeat(20));
+    let long = "x".repeat(500);
+    let agents = [name, long, "third".to_owned(), "fourth".to_owned()];
+    let text = redelivery_text(
+        &shortened_agents(&agents),
+        &shortened_line("Caching", MAX_TITLE_CHARS_ON_PAGE),
+        SystemTime::now(),
+    );
+    let expected = format!(
+        "Codex “Lunch”, {}…, 2 more wants to receive answers for “Caching”, already delivered",
+        "x".repeat(MAX_AGENT_CHARS_ON_PAGE)
+    );
+    assert!(text.starts_with(&expected), "{text}");
 }
 
 #[test]

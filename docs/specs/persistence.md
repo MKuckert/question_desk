@@ -24,7 +24,7 @@ Every Question Round, open or finished, is persisted as one JSON file per round 
 5. As a user, I want a Re-delivery Request when an Agent asks for a Delivered result again (same Questions or `wait_for_answers`), so that I decide whether an old result is sent again.
    - The round surfaces at the top of the open section with a banner: *"Agent Y wants to receive answers for 'ABC', already delivered yesterday at 14:50."* [Deliver again] [Decline].
    - It counts towards the open-rounds chip.
-   - While the sidebar is collapsed, the banner appears above the page instead, on every page, without taking the keyboard focus. It shows the oldest request; "2 more requests" below it opens the sidebar. The sidebar never opens by itself.
+   - While the sidebar is collapsed, the banner appears above the page instead, on every page, without taking the keyboard focus. It shows the oldest request; "2 more requests" below it opens the sidebar. Long titles and Agent names are shortened there, with the full text on hover, and clicks on the banner count only once it has been in place for half a second. The sidebar never opens by itself.
    - While the sidebar is collapsed, the sidebar button shows the number of the open-rounds chip: all open rounds plus pending requests, independent of the filter. It shows no number if nothing waits.
 6. As an Agent, I want my call to block with Heartbeat (and `wait_for_answers` to return `pending`) while the Re-delivery Request is undecided, and to get the old result or a clear decline error, so that I know whether to ask again with a new Ticket.
 7. As a user, I want undelivered finished rounds badged *Awaiting Pickup*, so that I know which results no Agent has seen yet.
