@@ -157,9 +157,24 @@ fn write(path: &Path, config: &Config) -> std::io::Result<()> {
 }
 
 pub fn parse(text: &str) -> Result<Config, String> {
-    let config: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+    let config: Config = toml::from_str(text).map_err(|e| message_without_token(&e, text))?;
     validate(&config)?;
     Ok(config)
+}
+
+/// `toml`'s own `Display` quotes the line, and its message can hold the value: neither may
+/// show the token.
+fn message_without_token(error: &toml::de::Error, text: &str) -> String {
+    let start = error.span().map_or(0, |span| span.start);
+    let line_start = text[..start].rfind('\n').map_or(0, |newline| newline + 1);
+    let number = text[..start].matches('\n').count() + 1;
+    let before_equals = text[line_start..].split(['=', '\n']).next().unwrap_or("");
+    let message = if before_equals.contains("bearer_token") {
+        "`bearer_token` must be set once, as a string in quotes"
+    } else {
+        error.message()
+    };
+    format!("line {number}: {message}")
 }
 
 pub fn validate(config: &Config) -> Result<(), String> {

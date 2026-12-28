@@ -101,6 +101,69 @@ fn invalid_settings_are_rejected() {
 }
 
 #[test]
+fn an_error_in_the_token_line_never_shows_the_token() {
+    for token_line in [
+        r#"bearer_token = "271828"#,
+        r#"bearer_token = 271828""#,
+        "bearer_token = 271828x",
+        "bearer_token = s271828",
+        r#"bearer_token = "271828" 271828"#,
+        r#"bearer_token = "271828\q""#,
+        "bearer_token = 271828",
+        "bearer_token = 271828.5",
+        "bearer_token = 271828271828271828271828",
+        "bearer_token = ['271828']",
+        "bearer_token = { value = '271828' }",
+        "bearer_token.x = '271828'",
+        "bearer_token '271828'",
+        "'bearer_token' = 271828",
+        "bearer_token = 'first'\nbearer_token = '271828'",
+    ] {
+        let text = format!("port = 8000\n{token_line}\nretention_days = 7\n");
+        let line = 1 + token_line.lines().count();
+        assert_eq!(
+            config::parse(&text).unwrap_err(),
+            format!("line {line}: `bearer_token` must be set once, as a string in quotes"),
+            "{token_line}"
+        );
+    }
+}
+
+#[test]
+fn a_token_that_spans_lines_is_not_shown_either() {
+    for token in [
+        "\"\"\"\n271828\n",
+        "\"\"\"\n271828\\q\"\"\"",
+        "\n271828",
+        "[\n271828",
+        "[\n271828\n]",
+    ] {
+        let error = config::parse(&format!("bearer_token = {token}")).unwrap_err();
+        assert!(error.starts_with("line "), "{error}");
+        assert!(!error.contains("271828"), "{error}");
+    }
+}
+
+#[test]
+fn an_error_in_another_line_says_what_is_wrong_there() {
+    for (line, expected) in [
+        ("unknown = 1", "unknown field `unknown`"),
+        ("port = 'x' # not the bearer_token", "expected u16"),
+        ("port = 70000", "expected u16"),
+        ("port =", "expected"),
+        (r#"host = "::1"#, "invalid basic string, expected `\"`"),
+    ] {
+        for newline in ["\n", "\r\n"] {
+            let text = format!("bearer_token = 's3cret'{newline}{line}{newline}");
+            let error = config::parse(&text).unwrap_err();
+            assert!(error.starts_with("line 2: "), "{error}");
+            assert!(error.contains(expected), "{error}");
+            assert_eq!(error.lines().count(), 1, "{error}");
+        }
+    }
+}
+
+#[test]
 fn an_unreadable_config_still_stores_rounds_in_the_default_place() {
     let defaults = Config::default().storage();
     assert!(defaults.persistence);
