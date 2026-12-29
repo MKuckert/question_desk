@@ -31,7 +31,7 @@ Subscribe to it with `mcp__claude-code-remote__subscribe_pr_activity` and send t
 
 ## 4. See it through
 
-Fix CI failures and conflicts, and address the user's review comments. Merging, approving and enabling auto-merge are up to the user.
+Fix CI failures and conflicts, and address the user's review comments. Merging, approving, enabling auto-merge and setting the label `automerge:approved` are up to the user.
 
 When the PR is merged or closed, send the final report and stop. The Orchestrator dispatches the next leg; creating sessions is its job alone.
 

@@ -1,0 +1,125 @@
+name: Auto-merge
+
+# Merges PRs that the maintainer labelled `automerge:approved` once Copilot
+# recommends approval for the current head commit and CI is green. See #40.
+#
+# GitHub holds runs that Copilot starts until someone approves them, so there is
+# no `pull_request_review` trigger: the schedule picks up a verdict that comes
+# after CI. Every trigger here runs this file from the default branch.
+on:
+  pull_request_target:
+    types: [labeled, unlabeled, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+
+# Every run checks all PRs, so it doesn't matter which waiting run is dropped.
+concurrency:
+  group: automerge
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  automerge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: automerge:approved
+    steps:
+      - name: Turn auto-merge on or off
+        run: |
+          tmp=$(mktemp -d)
+
+          fetch() {
+            local pr="repos/$GH_REPO/pulls/$1"
+            # GitHub works out `mergeable` in the background; it is null until then.
+            for _ in 1 2 3 4 5; do
+              gh api "$pr" > "$tmp/pr" || return 1
+              jq -e '.mergeable == null' "$tmp/pr" > /dev/null || break
+              sleep 3
+            done
+            gh api --paginate "$pr/reviews?per_page=100" > "$tmp/reviews" &&
+              gh api --paginate "$pr/files?per_page=100" > "$tmp/files"
+          }
+
+          decide() {
+            jq -r --slurpfile reviews "$tmp/reviews" --slurpfile files "$tmp/files" '
+              ($reviews | add // []
+                | map(select(.user.login == "copilot-pull-request-reviewer[bot]"))
+                | sort_by(.submitted_at) | last) as $review
+              | ($files | add // []) as $files
+              | (($review.body // "") | gsub("\r"; "") | split("\n")
+                | map(select(test("^\\s*(<!--.*-->\\s*)?$") | not)) | first) as $heading
+              | if .state != "open" then "not open"
+                elif .draft then "draft"
+                elif .head.repo.full_name != env.GH_REPO then "from a fork"
+                elif .base.ref != .base.repo.default_branch then "not for the default branch"
+                elif all(.labels[]; .name != env.LABEL) then "no label \(env.LABEL)"
+                elif .changed_files != ($files | length) then "incomplete file list"
+                elif any($files[] | .filename, .previous_filename // ""; startswith(".github/")) then "changes .github/"
+                elif $review == null then "no review by Copilot"
+                elif $review.commit_id != .head.sha then "Copilot reviewed an older commit"
+                elif $heading != "### 🟢 Approval recommended" then "Copilot does not recommend approval"
+                elif .mergeable != true then "not mergeable"
+                else "approved" end' "$tmp/pr"
+          }
+
+          failed=0
+          gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '
+            .[]
+            | (.auto_merge.enabled_by.login // "nobody") as $by
+            | select($by == "github-actions[bot]" or any(.labels[]; .name == env.LABEL))
+            | "\(.number) \($by)"' > "$tmp/prs"
+
+          while read -r number enabled_by; do
+            if ! { fetch "$number" && decision=$(decide); }; then
+              decision="could not be checked"
+              failed=1
+            fi
+            echo "#$number: $decision (auto-merge turned on by $enabled_by)"
+
+            if [ "$decision" = approved ] && [ "$enabled_by" = nobody ]; then
+              gh pr merge "$number" --auto --merge --match-head-commit "$(jq -r .head.sha "$tmp/pr")" || failed=1
+            elif [ "$decision" != approved ] && [ "$enabled_by" = "github-actions[bot]" ]; then
+              gh pr merge "$number" --disable-auto || failed=1
+            fi
+          done < "$tmp/prs"
+          exit "$failed"
+
+      # GitHub doesn't reliably close the issues of a PR that is merged with GITHUB_TOKEN.
+      - name: Close the issues of merged PRs
+        if: ${{ !cancelled() }}
+        run: |
+          gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq '
+            .[]
+            | select(.merged_at != null and (.merged_at | fromdate) > now - 86400)
+            | select(.base.ref == .base.repo.default_branch)
+            | select(any(.labels[]; .name == env.LABEL))
+            | .number' |
+            while read -r number; do
+              gh pr view "$number" --json closingIssuesReferences --jq '
+                .closingIssuesReferences[]
+                | select("\(.repository.owner.login)/\(.repository.name)" == env.GH_REPO)
+                | .number' |
+                while read -r issue; do
+                  state=$(gh api "repos/$GH_REPO/issues/$issue" --jq '"\(.state) \(.state_reason)"')
+                  # Someone who reopened the issue wants it open.
+                  if [ "$state" = "open null" ]; then
+                    gh issue close "$issue" --reason completed --comment "Closed by #$number."
+                  fi
+                done
+            done
