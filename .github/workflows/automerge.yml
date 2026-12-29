@@ -12,10 +12,6 @@ on:
     - cron: "3-59/10 * * * *"
   workflow_dispatch:
 
-concurrency:
-  group: automerge-all-prs
-  cancel-in-progress: false
-
 permissions: {}
 
 defaults:
@@ -23,8 +19,25 @@ defaults:
     shell: bash
 
 jobs:
+  turn-off-on-new-commit:
+    if: github.event.action == 'synchronize' && github.event.pull_request.auto_merge.enabled_by.login == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$NUMBER" --disable-auto
+
   automerge:
     runs-on: ubuntu-latest
+    concurrency:
+      group: automerge-all-prs
+      cancel-in-progress: false
     timeout-minutes: 10
     permissions:
       contents: write
@@ -84,7 +97,9 @@ jobs:
             | "\(.number) \($by)"' > "$tmp/prs"
 
           while read -r number enabled_by; do
-            if ! { fetch "$number" && decision=$(decide); }; then
+            if fetch "$number" && decision=$(decide); then
+              enabled_by=$(jq -r '.auto_merge.enabled_by.login // "nobody"' "$tmp/pr")
+            else
               decision="could not be checked"
               failed=1
             fi
@@ -118,7 +133,7 @@ jobs:
           }
 
           failed=0
-          prs=$(gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq '
+          prs=$(gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=100" --jq '
             .[]
             | select(.merged_at != null and (.merged_at | fromdate) > now - 86400)
             | select(.base.ref == .base.repo.default_branch)
