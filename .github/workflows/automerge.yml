@@ -1,11 +1,7 @@
 name: Auto-merge
 
-# Merges PRs that the maintainer labelled `automerge:approved` once Copilot
-# recommends approval for the current head commit and CI is green. See #40.
-#
-# GitHub holds runs that Copilot starts until someone approves them, so there is
-# no `pull_request_review` trigger: the schedule picks up a verdict that comes
-# after CI. Every trigger here runs this file from the default branch.
+# See #40. There is no `pull_request_review` trigger because GitHub holds runs that
+# Copilot starts until someone approves them. The schedule finds late verdicts instead.
 on:
   pull_request_target:
     types: [labeled, unlabeled, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -16,9 +12,8 @@ on:
     - cron: "3-59/10 * * * *"
   workflow_dispatch:
 
-# Every run checks all PRs, so it doesn't matter which waiting run is dropped.
 concurrency:
-  group: automerge
+  group: automerge-all-prs
   cancel-in-progress: false
 
 permissions: {}
@@ -53,15 +48,17 @@ jobs:
               sleep 3
             done
             gh api --paginate "$pr/reviews?per_page=100" > "$tmp/reviews" &&
+              gh api --paginate "repos/$GH_REPO/issues/$1/events?per_page=100" > "$tmp/events" &&
               gh api --paginate "$pr/files?per_page=100" > "$tmp/files"
           }
 
           decide() {
-            jq -r --slurpfile reviews "$tmp/reviews" --slurpfile files "$tmp/files" '
+            jq -r --slurpfile reviews "$tmp/reviews" --slurpfile files "$tmp/files" --slurpfile events "$tmp/events" '
               ($reviews | add // []
                 | map(select(.user.login == "copilot-pull-request-reviewer[bot]"))
                 | sort_by(.submitted_at) | last) as $review
               | ($files | add // []) as $files
+              | ($events | add // []) as $events
               | (($review.body // "") | gsub("\r"; "") | split("\n")
                 | map(select(test("^\\s*(<!--.*-->\\s*)?$") | not)) | first) as $heading
               | if .state != "open" then "not open"
@@ -73,6 +70,7 @@ jobs:
                 elif any($files[] | .filename, .previous_filename // ""; startswith(".github/")) then "changes .github/"
                 elif $review == null then "no review by Copilot"
                 elif $review.commit_id != .head.sha then "Copilot reviewed an older commit"
+                elif any($events[]; .event == "base_ref_changed" and .created_at >= $review.submitted_at) then "Copilot reviewed it for another base branch"
                 elif $heading != "### 🟢 Approval recommended" then "Copilot does not recommend approval"
                 elif .mergeable != true then "not mergeable"
                 else "approved" end' "$tmp/pr"
@@ -100,26 +98,33 @@ jobs:
           done < "$tmp/prs"
           exit "$failed"
 
-      # GitHub doesn't reliably close the issues of a PR that is merged with GITHUB_TOKEN.
-      - name: Close the issues of merged PRs
+      - name: Close the issues GitHub left open after an automatic merge
         if: ${{ !cancelled() }}
         run: |
-          gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq '
+          close_issues() {
+            local merged_by issues issue left_open
+            merged_by=$(gh api "repos/$GH_REPO/pulls/$1" --jq .merged_by.login) || return 1
+            [ "$merged_by" = "github-actions[bot]" ] || return 0
+            issues=$(gh pr view "$1" --json closingIssuesReferences --jq '
+              .closingIssuesReferences[]
+              | select("\(.repository.owner.login)/\(.repository.name)" == env.GH_REPO)
+              | .number') || return 1
+            for issue in $issues; do
+              left_open=$(gh api "repos/$GH_REPO/issues/$issue" --jq '.state == "open" and .state_reason != "reopened"') || return 1
+              if [ "$left_open" = true ]; then
+                gh issue close "$issue" --reason completed --comment "Closed by #$1." || return 1
+              fi
+            done
+          }
+
+          failed=0
+          prs=$(gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq '
             .[]
             | select(.merged_at != null and (.merged_at | fromdate) > now - 86400)
             | select(.base.ref == .base.repo.default_branch)
             | select(any(.labels[]; .name == env.LABEL))
-            | .number' |
-            while read -r number; do
-              gh pr view "$number" --json closingIssuesReferences --jq '
-                .closingIssuesReferences[]
-                | select("\(.repository.owner.login)/\(.repository.name)" == env.GH_REPO)
-                | .number' |
-                while read -r issue; do
-                  state=$(gh api "repos/$GH_REPO/issues/$issue" --jq '"\(.state) \(.state_reason)"')
-                  # Someone who reopened the issue wants it open.
-                  if [ "$state" = "open null" ]; then
-                    gh issue close "$issue" --reason completed --comment "Closed by #$number."
-                  fi
-                done
-            done
+            | .number')
+          for number in $prs; do
+            close_issues "$number" || failed=1
+          done
+          exit "$failed"
