@@ -54,7 +54,7 @@ See ADR 0007 for storage, format evolution, retention and Ticket release. Additi
 - File per round: `<data_dir>/rounds/<ticket>.json`, `version` field. Atomic temp + rename; `0600` files, `0700` dir.
 - Written on open, Submit/Cancel and Delivery; drafts debounced ~1 s and flushed on quit. Startup load is timed and logged.
 - Unparseable or newer-version files are skipped in place with a warning and a notice in the window that names them, and never pruned or modified.
-- Retention counts from finish time. Pruning runs at startup and daily, re-reading `config.toml` first. Open rounds are never pruned.
+- Retention counts from finish time. Pruning runs at startup and hourly, re-reading `config.toml` first. Open rounds are never pruned.
 - Delivered = the result was written to an HTTP response. Re-delivery Requests are in memory only. Several requests for one Ticket fold into one banner, and one decision answers all of them. "Agent Y" is the Agent Session label of the requesting call.
 - Decline error text: *"the user declined re-delivery of ticket X; ask again with a new ticket or clarify with the user first."*
 - Persistence off applies live: in-memory rounds stay for the running session, and nothing more is written or pruned.
