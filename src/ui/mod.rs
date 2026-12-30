@@ -40,7 +40,7 @@ use crate::{
     },
     format::Outcome,
     server::ServerControl,
-    store::RoundId,
+    store::{RoundId, for_log},
 };
 use dialogs::Dialog;
 use grapheme::GraphemeText;
@@ -351,6 +351,9 @@ impl App {
                 unavailable.reason
             ));
         }
+        if self.notice.is_none() {
+            self.notice = skipped_notice(&self.desk.take_skipped());
+        }
         self.settings_dialog(&ctx);
         self.dialogs(&ctx, round.as_ref());
         self.notice_dialog(&ctx);
@@ -396,7 +399,7 @@ impl App {
             crate::export::markdown(&round, &jiff::tz::TimeZone::system())
         };
         if let Err(e) = std::fs::write(&path, text) {
-            log::error!("cannot export to {}: {e}", path.display());
+            log::error!("cannot export question round {}: {e}", for_log(id.as_str()));
             self.notice = Some(format!(
                 "The round could not be exported to {}: {e}",
                 path.display()
@@ -1538,6 +1541,19 @@ fn server_status(started: Result<String, String>) -> String {
             format!("The MCP server did not start: {e}")
         }
     }
+}
+
+fn skipped_notice(skipped: &[(PathBuf, String)]) -> Option<String> {
+    if skipped.is_empty() {
+        return None;
+    }
+    let files: String = skipped
+        .iter()
+        .map(|(path, reason)| format!("\n\n{}: {reason}", home_relative(path)))
+        .collect();
+    Some(format!(
+        "Some stored question rounds could not be loaded. Their files are left as they are:{files}"
+    ))
 }
 
 fn home_relative(path: &std::path::Path) -> String {

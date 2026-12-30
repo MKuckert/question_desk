@@ -15,6 +15,8 @@ use crate::{format::Outcome, schema::Question};
 
 pub const VERSION: u64 = 1;
 
+const RANDOM_CHARS: usize = 8;
+
 /// Unique among all rounds, unlike a Ticket, and the round's file name without `.json`: the
 /// Ticket, plus `@<n>` for later rounds that reuse it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -38,6 +40,15 @@ impl RoundId {
     pub fn may_share_file(&self, other: &Self) -> bool {
         self.0.eq_ignore_ascii_case(&other.0)
     }
+}
+
+/// Names a round in the log by its Ticket or id, without the 8 random characters Tickets
+/// should end in: the log must not give access to a result (ADR 0003).
+pub fn for_log(ticket_or_id: &str) -> String {
+    let ticket = ticket_or_id.split('@').next().unwrap_or_default();
+    let readable = ticket.chars().count().saturating_sub(RANDOM_CHARS);
+    let start: String = ticket.chars().take(readable.min(4)).collect();
+    format!("{start}…")
 }
 
 impl From<&str> for RoundId {
@@ -118,6 +129,16 @@ pub enum LoadError {
     /// Written by a newer build; left alone so that build can still read it.
     Newer(u64),
     Unreadable(String),
+}
+
+impl LoadError {
+    /// The details of an unreadable file may quote its contents, such as the Ticket.
+    fn for_log(&self) -> String {
+        match self {
+            LoadError::Newer(_) => self.to_string(),
+            LoadError::Unreadable(_) => "unreadable, see the notice in the window".to_owned(),
+        }
+    }
 }
 
 impl std::fmt::Display for LoadError {
@@ -298,7 +319,8 @@ impl Store {
             match parsed {
                 Ok(round) => loaded.rounds.push(round),
                 Err(e) => {
-                    log::warn!("skipping {}: {e}", path.display());
+                    let id = path.file_stem().unwrap_or_default().to_string_lossy();
+                    log::warn!("skipping question round {}: {}", for_log(&id), e.for_log());
                     loaded.skipped.push((path, e.to_string()));
                 }
             }
@@ -393,4 +415,24 @@ pub fn default_data_dir() -> Option<PathBuf> {
             directories::BaseDirs::new().map(|d| d.home_dir().join(".local").join("share"))
         })?;
     Some(base.join("question-desk"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_shows_at_most_the_start_of_a_ticket_and_never_its_random_end() {
+        for (ticket_or_id, logged) in [
+            ("db-choice-7f3k9q2m", "db-c…"),
+            ("db-choice-7f3k9q2m@2", "db-c…"),
+            ("db-7f3k9q2m", "db-…"),
+            ("db-7f3k9q2m@12", "db-…"),
+            ("7f3k9q2m", "…"),
+            ("db-1", "…"),
+            ("", "…"),
+        ] {
+            assert_eq!(for_log(ticket_or_id), logged, "{ticket_or_id}");
+        }
+    }
 }

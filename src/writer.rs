@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::store::{RoundId, Store, StoreLock, StoredRound};
+use crate::store::{RoundId, Store, StoreLock, StoredRound, for_log};
 
 pub(crate) const TICK: Duration = Duration::from_millis(250);
 
@@ -109,7 +109,8 @@ fn apply(store: &Store, id: &RoundId, change: &Change) -> bool {
         None => (store.remove(id), "delete"),
     };
     if let Err(e) = &result {
-        log::error!("cannot {action} question round {id}, trying again later: {e}");
+        let round = for_log(id.as_str());
+        log::error!("cannot {action} question round {round}, trying again later: {e}");
     }
     result.is_ok()
 }

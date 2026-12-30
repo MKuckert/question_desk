@@ -1482,6 +1482,32 @@ fn a_copied_link_does_not_replace_another_notice() {
 }
 
 #[test]
+fn skipped_round_files_are_named_once_in_a_notice_that_fits_the_smallest_window() {
+    let data = tempfile::tempdir().unwrap();
+    let store = Store::new(data.path());
+    std::fs::create_dir_all(store.rounds_dir()).unwrap();
+    for i in 0..50 {
+        std::fs::write(
+            store.path_of(&format!("db-choice-{i:08}").as_str().into()),
+            "{",
+        )
+        .unwrap();
+    }
+    let mut window = Window::new(Desk::with_store(store.clone()));
+    window.size = theme::WINDOW_MIN;
+    window.settle();
+    for i in [0, 49] {
+        let path = store.path_of(&format!("db-choice-{i:08}").as_str().into());
+        assert!(window.shows(&format!("{}: unreadable: ", path.display())));
+    }
+    assert!(window.rect_of("OK").bottom() < theme::WINDOW_MIN[1]);
+
+    window.click("OK");
+    assert!(!window.shows("could not be loaded"));
+    assert_eq!(window.app.notice, None);
+}
+
+#[test]
 fn hovering_over_a_link_shows_its_full_target() {
     let long = format!("https://example.com/?data={}", "0123456789".repeat(60));
     for target in [&long, "src/server.rs"] {
