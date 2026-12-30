@@ -31,7 +31,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$NUMBER" --disable-auto
+        run: |
+          enabled_by=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq '.auto_merge.enabled_by.login // "nobody"') ||
+            enabled_by="github-actions[bot]"
+          if [ "$enabled_by" = "github-actions[bot]" ]; then
+            gh pr merge "$NUMBER" --disable-auto
+          fi
 
   automerge:
     runs-on: ubuntu-latest
