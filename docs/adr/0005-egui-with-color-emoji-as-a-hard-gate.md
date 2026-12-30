@@ -4,7 +4,7 @@ Status: accepted (2026-11-12)
 
 ## Context
 
-The user wants a Rust GUI built with egui. Typing emoji via the native OS input (e.g. the macOS emoji picker) and seeing them rendered in color is a must-have. egui's `epaint` has a color-glyph path, and the official `egui_system_font_provider` crate loads system fonts on demand, including `sbix` (Apple Color Emoji), `COLR` and `CBDT` glyphs. Spike 1 (`spikes/01-egui-emoji-ime/`) confirmed this on macOS.
+The user wants a Rust GUI built with egui. Typing emoji via the native OS input (e.g. the macOS emoji picker) and seeing them rendered in color is a must-have. egui's `epaint` has a color-glyph path, and the official `egui_system_font_provider` crate loads system fonts on demand, including `sbix` (Apple Color Emoji), `COLR` and `CBDT` glyphs. Spike 1 ([since removed](https://github.com/MKuckert/question_desk/tree/4035384410e30066728b42e5d65a37acc72adc99/spikes/01-egui-emoji-ime)) confirmed this on macOS.
 
 ## Decision
 

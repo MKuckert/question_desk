@@ -159,7 +159,7 @@ One binary crate, with a library target so tests and the demo client can use it.
 ### Delivery order
 
 1. Spike: color emoji, emoji picker input, umlauts/IME in egui 0.37 on macOS (gate for ADR 0005).
-2. Spike: multi-minute blocking call with Heartbeat in Claude Code over HTTP; check idle timeout, auto-backgrounding after 2 min, and whether denying `AskUserQuestion` disables the built-in tool; simple disconnect indicator. Done (2026-11-13): see `spikes/02-mcp-heartbeat/README.md` and the revised ADR 0003.
+2. Spike: multi-minute blocking call with Heartbeat in Claude Code over HTTP; check idle timeout, auto-backgrounding after 2 min, and whether denying `AskUserQuestion` disables the built-in tool; simple disconnect indicator. Done (2026-11-13): see the [spike's README](https://github.com/MKuckert/question_desk/blob/4035384410e30066728b42e5d65a37acc72adc99/spikes/02-mcp-heartbeat/README.md) and the revised ADR 0003.
 3. MVP: schema → format → desk → server → config → ui → demo client → README.
 
 ## Testing Decisions

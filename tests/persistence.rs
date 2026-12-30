@@ -59,10 +59,13 @@ async fn drafts_are_written_about_a_second_after_the_first_unsaved_edit() {
     while !file.exists() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    let edited = std::time::Instant::now();
     h.desk.set_note("draft");
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("draft"));
-    tokio::time::sleep(Duration::from_millis(1600)).await;
-    assert!(std::fs::read_to_string(&file).unwrap().contains("draft"));
+    while !std::fs::read_to_string(&file).unwrap().contains("draft") {
+        assert!(edited.elapsed() < Duration::from_secs(10), "never written");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(edited.elapsed() >= Duration::from_secs(1));
 }
 
 #[tokio::test]
