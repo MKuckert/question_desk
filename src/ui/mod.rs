@@ -40,7 +40,7 @@ use crate::{
     },
     format::Outcome,
     server::ServerControl,
-    store::{RoundId, for_log},
+    store::{RoundId, SkippedFile, for_log},
 };
 use dialogs::Dialog;
 use grapheme::GraphemeText;
@@ -1543,13 +1543,13 @@ fn server_status(started: Result<String, String>) -> String {
     }
 }
 
-fn skipped_notice(skipped: &[(PathBuf, String)]) -> Option<String> {
+fn skipped_notice(skipped: &[SkippedFile]) -> Option<String> {
     if skipped.is_empty() {
         return None;
     }
     let files: String = skipped
         .iter()
-        .map(|(path, reason)| format!("\n\n{}: {reason}", home_relative(path)))
+        .map(|file| format!("\n\n{}: {}", home_relative(&file.path), file.reason))
         .collect();
     Some(format!(
         "Some stored question rounds could not be loaded. Their files are left as they are:{files}"

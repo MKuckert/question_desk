@@ -15,7 +15,8 @@ use crate::{format::Outcome, schema::Question};
 
 pub const VERSION: u64 = 1;
 
-const RANDOM_CHARS: usize = 8;
+const TICKET_RANDOM_CHARS: usize = 8;
+const TICKET_CHARS_IN_LOG: usize = 4;
 
 /// Unique among all rounds, unlike a Ticket, and the round's file name without `.json`: the
 /// Ticket, plus `@<n>` for later rounds that reuse it.
@@ -42,12 +43,12 @@ impl RoundId {
     }
 }
 
-/// Names a round in the log by its Ticket or id, without the 8 random characters Tickets
-/// should end in: the log must not give access to a result (ADR 0003).
+/// The log must not give access to a result (ADR 0003).
 pub fn for_log(ticket_or_id: &str) -> String {
     let ticket = ticket_or_id.split('@').next().unwrap_or_default();
-    let readable = ticket.chars().count().saturating_sub(RANDOM_CHARS);
-    let start: String = ticket.chars().take(readable.min(4)).collect();
+    let readable = ticket.chars().count().saturating_sub(TICKET_RANDOM_CHARS);
+    let shown = readable.min(TICKET_CHARS_IN_LOG);
+    let start: String = ticket.chars().take(shown).collect();
     format!("{start}…")
 }
 
@@ -132,11 +133,10 @@ pub enum LoadError {
 }
 
 impl LoadError {
-    /// The details of an unreadable file may quote its contents, such as the Ticket.
-    fn for_log(&self) -> String {
+    fn without_quoted_contents(&self) -> String {
         match self {
             LoadError::Newer(_) => self.to_string(),
-            LoadError::Unreadable(_) => "unreadable, see the notice in the window".to_owned(),
+            LoadError::Unreadable(_) => "unreadable".to_owned(),
         }
     }
 }
@@ -213,8 +213,14 @@ fn migrate(version: u64, value: serde_json::Value) -> Result<serde_json::Value, 
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub rounds: Vec<StoredRound>,
-    /// Files left alone, with the reason.
-    pub skipped: Vec<(PathBuf, String)>,
+    /// Files left alone.
+    pub skipped: Vec<SkippedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedFile {
+    pub path: PathBuf,
+    pub reason: String,
 }
 
 /// Exclusive use of a data dir by this process (see [`Store::lock`]); released on drop,
@@ -320,8 +326,15 @@ impl Store {
                 Ok(round) => loaded.rounds.push(round),
                 Err(e) => {
                     let id = path.file_stem().unwrap_or_default().to_string_lossy();
-                    log::warn!("skipping question round {}: {}", for_log(&id), e.for_log());
-                    loaded.skipped.push((path, e.to_string()));
+                    log::warn!(
+                        "skipping question round {}: {}, see the notice in the window",
+                        for_log(&id),
+                        e.without_quoted_contents()
+                    );
+                    loaded.skipped.push(SkippedFile {
+                        path,
+                        reason: e.to_string(),
+                    });
                 }
             }
         }

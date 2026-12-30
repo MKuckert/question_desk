@@ -16,7 +16,7 @@ use crate::{
     format::{Outcome, QuestionResult, RoundResult},
     schema::{AskInput, Question},
     search,
-    store::{DraftAnswer, RoundId, Store, StoredRound},
+    store::{DraftAnswer, RoundId, SkippedFile, Store, StoredRound},
     writer::Writer,
 };
 
@@ -48,7 +48,7 @@ struct State {
     selected: Option<RoundId>,
     persist: Option<Persist>,
     unavailable: Option<StorageUnavailable>,
-    skipped: Vec<(PathBuf, String)>,
+    skipped: Vec<SkippedFile>,
     filter: Vec<String>,
 }
 
@@ -414,8 +414,7 @@ impl Desk {
         self.lock().unavailable.take()
     }
 
-    /// The files of stored rounds that could not be loaded, with the reason; told once.
-    pub fn take_skipped(&self) -> Vec<(PathBuf, String)> {
+    pub fn take_skipped(&self) -> Vec<SkippedFile> {
         std::mem::take(&mut self.lock().skipped)
     }
 

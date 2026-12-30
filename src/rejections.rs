@@ -34,11 +34,9 @@ pub struct UnknownTickets {
 
 impl UnknownTickets {
     pub fn line_if_due(&mut self, peer: IpAddr, now: Instant) -> Option<String> {
-        let peer = peer.to_canonical();
-        self.throttle.line_if_due(
-            format!("a request from {peer} asked for an unknown Ticket"),
-            now,
-        )
+        self.throttle.line_if_due(peer, now, |peer| {
+            format!("a request from {peer} asked for an unknown Ticket")
+        })
     }
 }
 
@@ -49,7 +47,12 @@ struct Throttle {
 }
 
 impl Throttle {
-    fn line_if_due(&mut self, mut line: String, now: Instant) -> Option<String> {
+    fn line_if_due(
+        &mut self,
+        peer: IpAddr,
+        now: Instant,
+        line: impl FnOnce(IpAddr) -> String,
+    ) -> Option<String> {
         if self
             .last_line
             .is_some_and(|last| now.duration_since(last) < INTERVAL)
@@ -58,6 +61,8 @@ impl Throttle {
             return None;
         }
         self.last_line = Some(now);
+        // A server on `::` sees IPv4 clients as `::ffff:a.b.c.d`.
+        let mut line = line(peer.to_canonical());
         match std::mem::take(&mut self.unlogged) {
             0 => {}
             more => line += &format!(" ({more} more from any address since the last such line)"),
@@ -73,12 +78,9 @@ impl Rejections {
         peer: IpAddr,
         now: Instant,
     ) -> Option<String> {
-        // A server on `::` sees IPv4 clients as `::ffff:a.b.c.d`.
-        let peer = peer.to_canonical();
-        self.throttles[rejection as usize].line_if_due(
-            format!("rejected a request from {peer}: {}", rejection.text()),
-            now,
-        )
+        self.throttles[rejection as usize].line_if_due(peer, now, |peer| {
+            format!("rejected a request from {peer}: {}", rejection.text())
+        })
     }
 }
 

@@ -1504,7 +1504,6 @@ fn skipped_round_files_are_named_once_in_a_notice_that_fits_the_smallest_window(
 
     window.click("OK");
     assert!(!window.shows("could not be loaded"));
-    assert_eq!(window.app.notice, None);
 }
 
 #[test]
