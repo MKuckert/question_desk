@@ -1498,7 +1498,7 @@ fn skipped_round_files_are_named_once_in_a_notice_that_fits_the_smallest_window(
     window.settle();
     for i in [0, 49] {
         let path = store.path_of(&format!("db-choice-{i:08}").as_str().into());
-        assert!(window.shows(&format!("{}: unreadable: ", path.display())));
+        assert!(window.shows(&format!("{}: unreadable: ", home_relative(&path))));
     }
     assert!(window.rect_of("OK").bottom() < theme::WINDOW_MIN[1]);
 

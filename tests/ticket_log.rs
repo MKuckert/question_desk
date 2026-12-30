@@ -12,7 +12,8 @@ async fn the_log_names_rounds_without_giving_their_tickets_away() {
     record_log();
     let dir = tempfile::tempdir().unwrap();
     let rounds = Store::new(dir.path()).rounds_dir();
-    std::fs::create_dir_all(rounds.join(format!(".{TICKET}@2.json.tmp"))).unwrap();
+    let blocker = rounds.join(format!(".{TICKET}@2.json.tmp"));
+    std::fs::create_dir_all(&blocker).unwrap();
     std::fs::write(rounds.join(format!("{TICKET}.json")), "{").unwrap();
     let other_id = r#"{"version":1,"id":"api-style-x4w8r6t1","ticket":"api-style-x4w8r6t1","session":"x","questions":[{"question":"Q?","header":"H"}],"answers":[{}],"status":"open","opened_at":"2026-01-01T00:00:00Z"}"#;
     std::fs::write(rounds.join(format!("{TICKET}@3.json")), other_id).unwrap();
@@ -40,6 +41,8 @@ async fn the_log_names_rounds_without_giving_their_tickets_away() {
         );
     }
 
+    std::fs::remove_dir(&blocker).unwrap();
+    assert_eq!(h.desk.flush(), 0, "nothing is left to retry and log");
     let before = logged().len();
     let agent = h.agent().await;
     for guess in ["db-choice-7f3k9q2n", "db-choice-7f3k9q2", "x"] {
