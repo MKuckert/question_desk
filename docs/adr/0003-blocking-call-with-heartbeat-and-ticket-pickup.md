@@ -6,7 +6,7 @@ Status: accepted (2026-11-12), revised after spike 2 (2026-11-13); consequences 
 
 Grilling-style Question Rounds can take 10–30 minutes to answer. MCP clients impose timeouts, and other clients may be stricter than Claude Code.
 
-Spike 2 (`spikes/02-mcp-heartbeat/`, Claude Code 2.1.311) measured Claude Code's behaviour over stateless Streamable HTTP:
+Spike 2 ([since removed](https://github.com/MKuckert/question_desk/tree/4035384410e30066728b42e5d65a37acc72adc99/spikes/02-mcp-heartbeat), Claude Code 2.1.311) measured Claude Code's behaviour over stateless Streamable HTTP:
 
 - Without progress notifications, a blocking call fails client-side with "The operation timed out" after about 3 minutes. SSE keep-alive comments do not count as activity.
 - With a progress notification every 15 s, a 7-minute call stayed open and delivered its result.

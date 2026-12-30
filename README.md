@@ -177,8 +177,6 @@ cargo test     # headless desk over real MCP/HTTP, plus format snapshots
 cargo clippy --all-targets
 ```
 
-`spikes/` holds the throwaway spikes behind ADR 0003 and 0005; they are separate crates.
-
 ## Licenses
 
 The Question Desk is MIT-licensed (`LICENSE`). It bundles third-party assets under their own licenses:
