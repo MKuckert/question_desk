@@ -8,6 +8,8 @@ Issues live in GitHub Issues (`MKuckert/question_desk`), managed via the `gh` CL
 
 Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), applied as GitHub labels. See `docs/agents/triage-labels.md`.
 
+Never set the label `automerge:approved` on a PR: it is the maintainer's decision to have the PR merged without another look.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
