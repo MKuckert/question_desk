@@ -1,6 +1,0 @@
-[advisories]
-ignore = [
-    # zbus 5, Linux only, through egui's accessibility support: one D-Bus message can cut the app
-    # off from D-Bus. The fix needs zbus 6.9.0, which AccessKit does not use yet (#30).
-    "RUSTSEC-2026-0724",
-]
