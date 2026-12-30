@@ -5,8 +5,7 @@ const SIZE: u32 = 512;
 #[test]
 fn the_png_icon_is_rendered_from_the_svg() {
     let svg = include_str!("../assets/app-icon/icon.svg");
-    let tree =
-        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
     let mut rendered = tiny_skia::Pixmap::new(SIZE, SIZE).unwrap();
     let scale = SIZE as f32 / tree.size().width();
     resvg::render(
