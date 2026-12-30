@@ -213,7 +213,6 @@ fn migrate(version: u64, value: serde_json::Value) -> Result<serde_json::Value, 
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub rounds: Vec<StoredRound>,
-    /// Files left alone.
     pub skipped: Vec<SkippedFile>,
 }
 
