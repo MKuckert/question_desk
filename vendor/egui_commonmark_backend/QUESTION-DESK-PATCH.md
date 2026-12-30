@@ -28,7 +28,7 @@ Neither Dependabot nor `cargo audit` reports anything for this crate, so check b
 latest when updating egui:
 
 - **New version**: `cargo search egui_commonmark_backend --limit 1` prints the latest one. Dependabot
-  leaves out patched crates, and `.github/dependabot.yml` ignores this one and `egui_commonmark`.
+  leaves out patched crates.
 - **Advisories**: <https://github.com/rustsec/advisory-db/tree/main/crates> has a directory
   `egui_commonmark_backend` if there are any. `cargo audit` skips packages without a `source` in
   `Cargo.lock`, such as this one. It does check the crate's dependencies.
