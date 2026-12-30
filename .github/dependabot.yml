@@ -7,3 +7,28 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # Dependabot counts versions like Cargo here: 0.38 to 0.39 is a major update.
+      cargo-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # We update egui by hand: these crates must agree on one egui version, and
+      # egui_commonmark_backend is our patched copy in vendor/. A new version of only some
+      # of them does not build.
+      - dependency-name: eframe
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: egui_extras
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: egui_commonmark
+      - dependency-name: egui_commonmark_backend
+      # egui uses these too. With another version than egui's, the build contains them twice.
+      - dependency-name: fontique
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: skrifa
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

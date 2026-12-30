@@ -21,3 +21,14 @@ This is egui_commonmark_backend 0.27.0 from crates.io (MIT OR Apache-2.0, see th
 
 Without `image_fn`, the crate shows the source of an image as text and loads nothing. The viewer's
 `max_image_width` and `show_alt_text_on_hover` have no effect.
+
+## New versions and advisories
+
+Neither Dependabot nor `cargo audit` reports anything for this crate, so check both by hand, at the
+latest when updating egui:
+
+- **New version**: `cargo search egui_commonmark_backend --limit 1` prints the latest one. Dependabot
+  leaves out patched crates.
+- **Advisories**: <https://github.com/rustsec/advisory-db/tree/main/crates> has a directory
+  `egui_commonmark_backend` if there are any. `cargo audit` skips packages without a `source` in
+  `Cargo.lock`, such as this one. It does check the crate's dependencies.
