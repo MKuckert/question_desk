@@ -9,7 +9,7 @@ use std::{
 
 use axum::{
     extract::{ConnectInfo, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
@@ -21,7 +21,7 @@ use rmcp::{
         ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ServerCapabilities,
         ServerConfig, Tool,
     },
-    service::RequestContext,
+    service::{RequestContext, ServiceError},
     transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
     },
@@ -35,8 +35,9 @@ use crate::{
     desk::Desk,
     desk::{Attachment, Client},
     format::{self, RoundResult},
-    rejections::{Rejection, Rejections},
+    rejections::{Rejection, Rejections, UnknownTickets},
     schema::{self, AskInput, Output, WaitInput},
+    store::for_log,
 };
 
 #[derive(Debug, Clone)]
@@ -148,6 +149,7 @@ pub async fn start(desk: Desk, settings: ServerSettings) -> std::io::Result<Runn
     let handler = Handler {
         desk,
         settings: settings.clone(),
+        unknown_tickets: Arc::default(),
     };
     let config = StreamableHttpServerConfig::default().with_legacy_session_mode(false);
     let config = match settings.host.parse::<IpAddr>() {
@@ -234,6 +236,10 @@ async fn guard(
     .into_response()
 }
 
+fn heartbeat_failure(ticket: &str, error: &ServiceError) -> String {
+    format!("heartbeat for {} failed: {error}", for_log(ticket))
+}
+
 fn client_of(context: &RequestContext<RoleServer>) -> Option<Client> {
     context.meta.client_info().map(|c| Client {
         name: c.name,
@@ -245,6 +251,7 @@ fn client_of(context: &RequestContext<RoleServer>) -> Option<Client> {
 struct Handler {
     desk: Desk,
     settings: Arc<ServerSettings>,
+    unknown_tickets: Arc<Mutex<UnknownTickets>>,
 }
 
 const ASK: &str = "ask_user_question";
@@ -341,6 +348,7 @@ impl Handler {
         };
         let client = client_of(&context);
         let Some(mut attachment) = self.desk.pickup(&input.ticket, client) else {
+            self.log_unknown_ticket(&context);
             return tool_error(format!(
                 "unknown ticket {:?}: the Question Desk has no question round with this ticket",
                 input.ticket
@@ -361,6 +369,22 @@ impl Handler {
                     pending(&input.ticket, attachment.title(), attachment.questions());
                 success(text, output)
             }
+        }
+    }
+
+    fn log_unknown_ticket(&self, context: &RequestContext<RoleServer>) {
+        let ConnectInfo(peer) = context
+            .extensions
+            .get::<Parts>()
+            .and_then(|parts| parts.extensions.get::<ConnectInfo<SocketAddr>>())
+            .expect("the server is set up with connect info");
+        let line = self
+            .unknown_tickets
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .line_if_due(peer.ip(), Instant::now());
+        if let Some(line) = line {
+            log::warn!("{line}");
         }
     }
 
@@ -404,10 +428,23 @@ impl Handler {
                         elapsed % 60
                     ));
                     if let Err(e) = context.peer.notify_progress(param).await {
-                        log::warn!("heartbeat for {ticket:?} failed: {e}");
+                        log::warn!("{}", heartbeat_failure(&ticket, &e));
                     }
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_heartbeat_is_logged_without_the_full_ticket() {
+        assert_eq!(
+            heartbeat_failure("db-choice-7f3k9q2m", &ServiceError::TransportClosed),
+            "heartbeat for db-c… failed: Transport closed"
+        );
     }
 }

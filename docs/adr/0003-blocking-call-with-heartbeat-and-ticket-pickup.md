@@ -22,7 +22,8 @@ Spike 2 (`spikes/02-mcp-heartbeat/`, Claude Code 2.1.311) measured Claude Code's
 
 - Calling `ask_user_question` again with a known Ticket and the same Questions reattaches to that Question Round instead of opening a new one: it blocks on the open round, or returns the result immediately if the round is already finished. With different Questions it is a tool error.
 - `wait_for_answers(ticket)` blocks up to ~50 s and returns either the result or `pending`. A pending result includes the round's `title` and question texts so the Agent can confirm it is its own round.
-- Unknown Tickets are a tool error.
+- Unknown Tickets are a tool error. The log counts them, but there is no rate limit: Agents cannot be told apart reliably, so it would also hold up the rightful one.
+- The log shows at most the start of a Ticket, never its random end.
 
 A lost connection never removes a Question Round from the UI. Rounds and their results stay in memory until the app quits, so a result can be delivered again on reattach or Pickup.
 

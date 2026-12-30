@@ -15,6 +15,9 @@ use crate::{format::Outcome, schema::Question};
 
 pub const VERSION: u64 = 1;
 
+const TICKET_RANDOM_CHARS: usize = 8;
+const TICKET_CHARS_IN_LOG: usize = 4;
+
 /// Unique among all rounds, unlike a Ticket, and the round's file name without `.json`: the
 /// Ticket, plus `@<n>` for later rounds that reuse it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -38,6 +41,15 @@ impl RoundId {
     pub fn may_share_file(&self, other: &Self) -> bool {
         self.0.eq_ignore_ascii_case(&other.0)
     }
+}
+
+/// The log must not give access to a result (ADR 0003).
+pub fn for_log(ticket_or_id: &str) -> String {
+    let ticket = ticket_or_id.split('@').next().unwrap_or_default();
+    let readable = ticket.chars().count().saturating_sub(TICKET_RANDOM_CHARS);
+    let shown = readable.min(TICKET_CHARS_IN_LOG);
+    let start: String = ticket.chars().take(shown).collect();
+    format!("{start}…")
 }
 
 impl From<&str> for RoundId {
@@ -120,6 +132,15 @@ pub enum LoadError {
     Unreadable(String),
 }
 
+impl LoadError {
+    fn without_quoted_contents(&self) -> String {
+        match self {
+            LoadError::Newer(_) => self.to_string(),
+            LoadError::Unreadable(_) => "unreadable".to_owned(),
+        }
+    }
+}
+
 impl std::fmt::Display for LoadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -192,8 +213,13 @@ fn migrate(version: u64, value: serde_json::Value) -> Result<serde_json::Value, 
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub rounds: Vec<StoredRound>,
-    /// Files left alone, with the reason.
-    pub skipped: Vec<(PathBuf, String)>,
+    pub skipped: Vec<SkippedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedFile {
+    pub path: PathBuf,
+    pub reason: String,
 }
 
 /// Exclusive use of a data dir by this process (see [`Store::lock`]); released on drop,
@@ -298,8 +324,16 @@ impl Store {
             match parsed {
                 Ok(round) => loaded.rounds.push(round),
                 Err(e) => {
-                    log::warn!("skipping {}: {e}", path.display());
-                    loaded.skipped.push((path, e.to_string()));
+                    let id = path.file_stem().unwrap_or_default().to_string_lossy();
+                    log::warn!(
+                        "skipping question round {}: {}, see the notice in the window",
+                        for_log(&id),
+                        e.without_quoted_contents()
+                    );
+                    loaded.skipped.push(SkippedFile {
+                        path,
+                        reason: e.to_string(),
+                    });
                 }
             }
         }
@@ -393,4 +427,24 @@ pub fn default_data_dir() -> Option<PathBuf> {
             directories::BaseDirs::new().map(|d| d.home_dir().join(".local").join("share"))
         })?;
     Some(base.join("question-desk"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_shows_at_most_the_start_of_a_ticket_and_never_its_random_end() {
+        for (ticket_or_id, logged) in [
+            ("db-choice-7f3k9q2m", "db-c…"),
+            ("db-choice-7f3k9q2m@2", "db-c…"),
+            ("db-7f3k9q2m", "db-…"),
+            ("db-7f3k9q2m@12", "db-…"),
+            ("7f3k9q2m", "…"),
+            ("db-1", "…"),
+            ("", "…"),
+        ] {
+            assert_eq!(for_log(ticket_or_id), logged, "{ticket_or_id}");
+        }
+    }
 }

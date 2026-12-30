@@ -41,7 +41,9 @@ impl App {
         let mut close = false;
         let modal = modal(ctx, "notice", |ui| {
             ui.set_max_width(theme::DIALOG_WIDTH);
-            ui.label(notice.as_str());
+            egui::ScrollArea::vertical()
+                .max_height(ctx.content_rect().height() / 2.0)
+                .show(ui, |ui| ui.label(notice.as_str()));
             ui.add_space(SPACE_L);
             close = ui.button("OK").clicked() || ui.input(|i| i.key_pressed(Key::Enter));
         });

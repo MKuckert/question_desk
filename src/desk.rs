@@ -16,7 +16,7 @@ use crate::{
     format::{Outcome, QuestionResult, RoundResult},
     schema::{AskInput, Question},
     search,
-    store::{DraftAnswer, RoundId, Store, StoredRound},
+    store::{DraftAnswer, RoundId, SkippedFile, Store, StoredRound},
     writer::Writer,
 };
 
@@ -48,6 +48,7 @@ struct State {
     selected: Option<RoundId>,
     persist: Option<Persist>,
     unavailable: Option<StorageUnavailable>,
+    skipped: Vec<SkippedFile>,
     filter: Vec<String>,
 }
 
@@ -395,6 +396,7 @@ impl Desk {
             }
         });
         let mut state = desk.lock();
+        state.skipped = loaded.skipped;
         state.rounds = loaded.rounds.into_iter().map(Round::restore).collect();
         state.rounds.sort_by_key(|r| r.opened_at);
         state.persist = Some(Persist {
@@ -410,6 +412,10 @@ impl Desk {
     /// Why rounds are kept in memory although persistence is on; told once.
     pub fn take_storage_unavailable(&self) -> Option<StorageUnavailable> {
         self.lock().unavailable.take()
+    }
+
+    pub fn take_skipped(&self) -> Vec<SkippedFile> {
+        std::mem::take(&mut self.lock().skipped)
     }
 
     /// Deletes finished rounds that finished more than `retention_days` ago, from memory

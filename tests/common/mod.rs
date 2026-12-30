@@ -194,3 +194,30 @@ pub fn agent_named(name: &str, title: Option<&str>) -> Agent {
         ..Agent::default()
     }
 }
+
+static LOGGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+struct Recorder;
+
+impl log::Log for Recorder {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record) {
+        if record.level() <= log::Level::Warn && record.target().starts_with("question_desk") {
+            LOGGED.lock().unwrap().push(record.args().to_string());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+pub fn record_log() {
+    log::set_logger(&Recorder).expect("one test per process records the log");
+    log::set_max_level(log::LevelFilter::Warn);
+}
+
+pub fn logged() -> Vec<String> {
+    LOGGED.lock().unwrap().clone()
+}

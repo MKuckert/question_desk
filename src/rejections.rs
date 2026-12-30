@@ -28,9 +28,47 @@ pub struct Rejections {
 }
 
 #[derive(Default)]
+pub struct UnknownTickets {
+    throttle: Throttle,
+}
+
+impl UnknownTickets {
+    pub fn line_if_due(&mut self, peer: IpAddr, now: Instant) -> Option<String> {
+        self.throttle.line_if_due(peer, now, |peer| {
+            format!("a request from {peer} asked for an unknown Ticket")
+        })
+    }
+}
+
+#[derive(Default)]
 struct Throttle {
     last_line: Option<Instant>,
     unlogged: u64,
+}
+
+impl Throttle {
+    fn line_if_due(
+        &mut self,
+        peer: IpAddr,
+        now: Instant,
+        line: impl FnOnce(IpAddr) -> String,
+    ) -> Option<String> {
+        if self
+            .last_line
+            .is_some_and(|last| now.duration_since(last) < INTERVAL)
+        {
+            self.unlogged += 1;
+            return None;
+        }
+        self.last_line = Some(now);
+        // A server on `::` sees IPv4 clients as `::ffff:a.b.c.d`.
+        let mut line = line(peer.to_canonical());
+        match std::mem::take(&mut self.unlogged) {
+            0 => {}
+            more => line += &format!(" ({more} more from any address since the last such line)"),
+        }
+        Some(line)
+    }
 }
 
 impl Rejections {
@@ -40,23 +78,9 @@ impl Rejections {
         peer: IpAddr,
         now: Instant,
     ) -> Option<String> {
-        let throttle = &mut self.throttles[rejection as usize];
-        if throttle
-            .last_line
-            .is_some_and(|last| now.duration_since(last) < INTERVAL)
-        {
-            throttle.unlogged += 1;
-            return None;
-        }
-        throttle.last_line = Some(now);
-        // A server on `::` sees IPv4 clients as `::ffff:a.b.c.d`.
-        let peer = peer.to_canonical();
-        let mut line = format!("rejected a request from {peer}: {}", rejection.text());
-        match std::mem::take(&mut throttle.unlogged) {
-            0 => {}
-            more => line += &format!(" ({more} more from any address since the last such line)"),
-        }
-        Some(line)
+        self.throttles[rejection as usize].line_if_due(peer, now, |peer| {
+            format!("rejected a request from {peer}: {}", rejection.text())
+        })
     }
 }
 
@@ -134,6 +158,26 @@ mod tests {
         );
         assert!(log.at(60, TokenWrong, PEER).unwrap().contains("(1 more "));
         assert_eq!(log.at(61, TokenMissing, PEER), None);
+    }
+
+    #[test]
+    fn many_unknown_tickets_give_one_line_a_minute_with_a_count() {
+        let mut unknown = UnknownTickets::default();
+        let start = Instant::now();
+        let lines: Vec<String> = (0..=600)
+            .filter_map(|tenths| {
+                let now = start + Duration::from_millis(tenths * 100);
+                unknown.line_if_due("::ffff:192.0.2.7".parse().unwrap(), now)
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "a request from 192.0.2.7 asked for an unknown Ticket",
+                "a request from 192.0.2.7 asked for an unknown Ticket \
+                 (599 more from any address since the last such line)",
+            ]
+        );
     }
 
     #[test]
