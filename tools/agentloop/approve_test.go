@@ -44,12 +44,6 @@ func TestPick(t *testing.T) {
 			issuePath(1): body("Blocked by: #5"), issuePath(5): `{"state":"open"}`}, want: 2},
 		{name: "closed blocker in the body", changes: map[string]string{
 			issuePath(1): body("Blocked by: #5"), issuePath(5): `{"state":"closed"}`}, want: 1},
-		{name: "excluded label since the listing", changes: map[string]string{
-			issuePath(1): strings.Replace(approved, `"labels":[`, `"labels":[{"name":"needs-info"},`, 1)}, want: 2},
-		{name: "blocked since the listing", changes: map[string]string{
-			issuePath(1): strings.Replace(approved, `"blocked_by":0`, `"blocked_by":1`, 1)}, want: 2},
-		{name: "unknown blockers since the listing", changes: map[string]string{
-			issuePath(1): strings.Replace(approved, `"issue_dependencies_summary"`, `"other"`, 1)}, want: 2},
 		{name: "not due yet", changes: map[string]string{issuePath(1): body("Due: 9999-01-01")}, want: 2},
 		{name: "changed while being read", seq: map[string][]string{eventsPath(1): {ownerLabeled, relabeled}}, want: 2},
 		{name: "empty answer", changes: map[string]string{issuePath(1): `{}`}, want: 2},

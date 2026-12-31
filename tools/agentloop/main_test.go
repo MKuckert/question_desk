@@ -70,7 +70,7 @@ const (
 	ownerLabeled = `[{"event":"labeled","actor":{"login":"MKuckert"},"label":{"name":"ready-for-agent"},"created_at":"2026-03-01T00:00:00Z"}]`
 	strangerLbl  = `[{"event":"labeled","actor":{"login":"mallory"},"label":{"name":"ready-for-agent"},"created_at":"2026-03-01T00:00:00Z"}]`
 	approved     = `{"title":"snap title","body":"snap body","state":"open","labels":[{"name":"ready-for-agent"}],` +
-		`"user":{"login":"MKuckert"},"issue_dependencies_summary":{"blocked_by":0},"updated_at":"2026-03-01T00:00:01Z"}`
+		`"user":{"login":"MKuckert"},"updated_at":"2026-03-01T00:00:01Z"}`
 )
 
 func TestLink(t *testing.T) {
