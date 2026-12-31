@@ -291,28 +291,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tool_descriptions_name_the_limits_that_are_enforced() {
-        for (description, limit) in [
-            (ask::TITLE, MAX_SHORT_TEXT_CHARS),
-            (ask::SOURCE, MAX_SHORT_TEXT_CHARS),
-            (ask::question::HEADER, MAX_SHORT_TEXT_CHARS),
-            (ask::option::LABEL, MAX_SHORT_TEXT_CHARS),
-            (ask::question::QUESTION, MAX_LONG_TEXT_CHARS),
-            (ask::question::RECOMMENDED, MAX_LONG_TEXT_CHARS),
-            (ask::option::DESCRIPTION, MAX_LONG_TEXT_CHARS),
-            (ask::question::BODY, MAX_BODY_CHARS),
-            (ask::option::PREVIEW, MAX_BODY_CHARS),
-            (ask::QUESTIONS, MAX_ROUND_CHARS),
-        ] {
-            let named = format!("max {} characters.", with_thousands_separators(limit));
-            assert!(
-                description.to_lowercase().ends_with(&named),
-                "{description:?} names {named:?}"
-            );
-        }
-    }
-
-    #[test]
     fn windows_device_names_are_reserved_in_any_case_and_with_any_extension() {
         for ticket in [
             "CON",

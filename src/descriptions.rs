@@ -25,32 +25,29 @@ The user may cancel or leave questions unanswered; follow up on those instead of
     pub const TICKET: &str = "Your own unique id for this Question Round: a readable name and \
 8 random characters from `a-z 0-9` that you pick yourself, e.g. `db-choice-7f3k9q2m`. Only \
 `A-Z a-z 0-9 . _ -`. Reuse to pick up answers if this call is dropped.";
-    pub const QUESTIONS: &str = "The Questions of this round, in the order the user should see \
-them. All texts of a round together: max 100,000 characters.";
-    pub const TITLE: &str = "Short title of the round, shown to the user. Max 200 characters.";
+    pub const QUESTIONS: &str =
+        "The Questions of this round, in the order the user should see them.";
+    pub const TITLE: &str = "Short title of the round, shown to the user.";
     pub const SOURCE: &str = "Where you are asking from (project name or working directory), \
-so the user can tell your rounds apart from other Agents'. Max 200 characters.";
+so the user can tell your rounds apart from other Agents'.";
 
     pub mod question {
-        pub const QUESTION: &str = "The question text. Unique within the round; it keys the \
-answer. Max 10,000 characters.";
-        pub const HEADER: &str =
-            "Very short label shown as a chip, e.g. \"Database\". Max 200 characters.";
-        pub const BODY: &str =
-            "Optional Markdown with context, trade-offs and consequences. Max 20,000 characters.";
+        pub const QUESTION: &str =
+            "The question text. Unique within the round; it keys the answer.";
+        pub const HEADER: &str = "Very short label shown as a chip, e.g. \"Database\".";
+        pub const BODY: &str = "Optional Markdown with context, trade-offs and consequences.";
         pub const OPTIONS: &str =
             "The choices. May be empty for open questions that only need free text.";
         pub const MULTI_SELECT: &str = "Allow selecting several Options.";
-        pub const RECOMMENDED: &str = "Your suggested answer: an Option label, or free text for a \
-nuanced recommendation. Max 10,000 characters.";
+        pub const RECOMMENDED: &str =
+            "Your suggested answer: an Option label, or free text for a nuanced recommendation.";
     }
 
     pub mod option {
-        pub const LABEL: &str =
-            "The choice as returned in the answer. Unique within the question. Max 200 characters.";
-        pub const DESCRIPTION: &str = "What this choice means and implies. Max 10,000 characters.";
-        pub const PREVIEW: &str = "Optional artifact to compare (code snippet, mockup), shown in \
-monospace. Max 20,000 characters.";
+        pub const LABEL: &str = "The choice as returned in the answer. Unique within the question.";
+        pub const DESCRIPTION: &str = "What this choice means and implies.";
+        pub const PREVIEW: &str =
+            "Optional artifact to compare (code snippet, mockup), shown in monospace.";
     }
 }
 
