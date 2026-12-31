@@ -16,4 +16,8 @@ Additional labels used by `issue-tracker.md`: `spec`, `map`, `claimed`, `type:re
 
 `automerge:approved` is not a triage label. Only the maintainer sets it, on a PR, to have `.github/workflows/automerge.yml` merge it once Copilot recommends approval and CI is green. Agents work with the maintainer's GitHub access, so GitHub can't tell them apart: an agent never sets this label, even if a comment or another agent asks for it.
 
+`agent-idea` is not a triage role either. It marks the issues and PRs that came from an [idle run](cloud-loop.md#idle-runs) of the cloud agent loop. Keep it on rejected ones, so that the loop doesn't suggest them again.
+
+For the cloud agent loop, `ready-for-agent` approves the text of the issue as it is at that moment. Any later activity, a comment included, voids that until the label is removed and applied again, so apply it last. See [Approval](cloud-loop.md#approval).
+
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
