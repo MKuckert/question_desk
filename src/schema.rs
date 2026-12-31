@@ -114,9 +114,7 @@ impl AskInput {
             total += chars;
             if chars > limit {
                 return Err(format!(
-                    "`{path}` has {} characters; at most {} are allowed; shorten the text",
-                    with_thousands_separators(chars),
-                    with_thousands_separators(limit)
+                    "`{path}` has {chars} characters; at most {limit} are allowed; shorten the text"
                 ));
             }
             Ok(())
@@ -146,25 +144,11 @@ impl AskInput {
         }
         if total > MAX_ROUND_CHARS {
             return Err(format!(
-                "the texts of the round have {} characters together; at most {} are allowed; shorten the texts or split the round",
-                with_thousands_separators(total),
-                with_thousands_separators(MAX_ROUND_CHARS)
+                "the texts of the round have {total} characters together; at most {MAX_ROUND_CHARS} are allowed; shorten the texts or split the round"
             ));
         }
         Ok(())
     }
-}
-
-fn with_thousands_separators(n: usize) -> String {
-    let digits = n.to_string();
-    let mut separated = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            separated.push(',');
-        }
-        separated.push(digit);
-    }
-    separated
 }
 
 /// Checks a round's Questions: at least one, with unique non-empty texts and unique

@@ -37,66 +37,41 @@ fn with_text(pointer: &str, text: String) -> Value {
 #[test]
 fn each_text_is_accepted_at_its_limit_and_rejected_above_it() {
     let cases = [
-        ("/title", "title", 200, "201", "200"),
-        ("/source", "source", 200, "201", "200"),
-        (
-            "/questions/1/header",
-            "questions[1].header",
-            200,
-            "201",
-            "200",
-        ),
+        ("/title", "title", 200),
+        ("/source", "source", 200),
+        ("/questions/1/header", "questions[1].header", 200),
         (
             "/questions/1/options/1/label",
             "questions[1].options[1].label",
             200,
-            "201",
-            "200",
         ),
-        (
-            "/questions/1/question",
-            "questions[1].question",
-            10_000,
-            "10,001",
-            "10,000",
-        ),
+        ("/questions/1/question", "questions[1].question", 10_000),
         (
             "/questions/1/options/1/description",
             "questions[1].options[1].description",
             10_000,
-            "10,001",
-            "10,000",
         ),
         (
             "/questions/1/recommended",
             "questions[1].recommended",
             10_000,
-            "10,001",
-            "10,000",
         ),
-        (
-            "/questions/1/body",
-            "questions[1].body",
-            20_000,
-            "20,001",
-            "20,000",
-        ),
+        ("/questions/1/body", "questions[1].body", 20_000),
         (
             "/questions/1/options/1/preview",
             "questions[1].options[1].preview",
             20_000,
-            "20,001",
-            "20,000",
         ),
     ];
-    for (pointer, path, limit, above, shown_limit) in cases {
+    for (pointer, path, limit) in cases {
         for char in ["x", "ä", "🦀"] {
             parse_ask(with_text(pointer, char.repeat(limit)))
                 .unwrap_or_else(|e| panic!("{path} at the limit: {e}"));
             assert_eq!(
                 parse_ask(with_text(pointer, char.repeat(limit + 1))).unwrap_err(),
                 format!(
-                    "`{path}` has {above} characters; at most {shown_limit} are allowed; shorten the text"
+                    "`{path}` has {} characters; at most {limit} are allowed; shorten the text",
+                    limit + 1
                 )
             );
         }
@@ -135,7 +110,7 @@ fn all_texts_of_a_round_together_are_limited_too() {
         *field = format!("{}x", field.as_str().unwrap()).into();
         assert_eq!(
             parse_ask(round).unwrap_err(),
-            "the texts of the round have 100,001 characters together; at most 100,000 are allowed; shorten the texts or split the round",
+            "the texts of the round have 100001 characters together; at most 100000 are allowed; shorten the texts or split the round",
             "{pointer}"
         );
     }
@@ -150,7 +125,7 @@ async fn a_text_above_its_limit_is_a_tool_error_and_never_reaches_the_user() {
     assert_eq!(result.is_error, Some(true));
     assert_eq!(
         text(&result),
-        "`questions[1].body` has 31,204 characters; at most 20,000 are allowed; shorten the text"
+        "`questions[1].body` has 31204 characters; at most 20000 are allowed; shorten the text"
     );
     assert!(h.desk.sessions().is_empty());
 }
