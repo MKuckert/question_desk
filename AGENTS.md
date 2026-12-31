@@ -10,6 +10,10 @@ Uses the five default triage labels (`needs-triage`, `needs-info`, `ready-for-ag
 
 Never set the label `automerge:approved` on a PR: it is the maintainer's decision to have the PR merged without another look.
 
+### Cloud agent loop
+
+A scheduled cloud session turns one approved `ready-for-agent` issue into one PR, unattended. If your prompt asks for a run of the cloud agent loop, follow `docs/agents/cloud-loop.md`; no other session needs it.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

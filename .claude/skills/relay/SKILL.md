@@ -19,6 +19,8 @@ The `mcp__claude-code-remote__*` tools below may be deferred; load them with Too
 2. Check every issue: open, labelled `ready-for-agent`, no open PR for it already, every `Blocked by:` issue closed or earlier in the queue, and no condition in its body that rules it out now, such as a `Due:` date or a check that needs the user's own machine.
 3. Show the queue, and what you left out and why. If the user named exactly these issues and all of them passed, their request is the approval. Otherwise ask with `AskUserQuestion` before the first dispatch.
 
+If a scheduled task runs the cloud agent loop (`docs/agents/cloud-loop.md`) on this repository, ask the user to pause it first: it could pick an issue from the queue.
+
 The user can change the queue at any time. State the new queue when they do.
 
 ## 2. Dispatch a leg
