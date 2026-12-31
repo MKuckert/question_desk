@@ -189,21 +189,12 @@ func (c client) link(head string, n int) error {
 }
 
 func (c client) fail(n int, msg string) error {
-	if err := c.takeOutOfPool(n); err != nil {
-		return err
-	}
-	return c.handToHuman(n, msg)
-}
-
-func (c client) takeOutOfPool(n int) error {
-	_, err := c.gh("-X", "DELETE", c.path("/issues/%d/labels/%s", n, labelReady))
-	return err
-}
-
-func (c client) handToHuman(n int, msg string) error {
 	if _, err := c.gh("-X", "POST", c.path("/issues/%d/labels", n), "-f", "labels[]="+labelReadyForHuman); err != nil {
 		return err
 	}
-	_, err := c.gh("-X", "POST", c.path("/issues/%d/comments", n), "-f", "body="+msg)
+	if _, err := c.gh("-X", "POST", c.path("/issues/%d/comments", n), "-f", "body="+msg); err != nil {
+		return err
+	}
+	_, err := c.gh("-X", "DELETE", c.path("/issues/%d/labels/%s", n, labelReady))
 	return err
 }

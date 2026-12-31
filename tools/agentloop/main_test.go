@@ -70,7 +70,7 @@ const (
 	ownerLabeled = `[{"event":"labeled","actor":{"login":"MKuckert"},"label":{"name":"ready-for-agent"},"created_at":"2026-03-01T00:00:00Z"}]`
 	strangerLbl  = `[{"event":"labeled","actor":{"login":"mallory"},"label":{"name":"ready-for-agent"},"created_at":"2026-03-01T00:00:00Z"}]`
 	approved     = `{"title":"snap title","body":"snap body","state":"open","labels":[{"name":"ready-for-agent"}],` +
-		`"user":{"login":"MKuckert"},"updated_at":"2026-03-01T00:00:01Z"}`
+		`"user":{"login":"MKuckert"},"issue_dependencies_summary":{"blocked_by":0},"updated_at":"2026-03-01T00:00:01Z"}`
 )
 
 func TestLink(t *testing.T) {
@@ -103,9 +103,9 @@ func TestLink(t *testing.T) {
 func TestFail(t *testing.T) {
 	base := "repos/MKuckert/question_desk/issues/7"
 	calls := []string{
-		"-X DELETE " + base + "/labels/ready-for-agent",
 		"-X POST " + base + "/labels -f labels[]=ready-for-human",
 		"-X POST " + base + "/comments -f body=boom",
+		"-X DELETE " + base + "/labels/ready-for-agent",
 	}
 	tests := []struct {
 		name      string
@@ -113,9 +113,9 @@ func TestFail(t *testing.T) {
 		code      int
 		wantCalls []string
 	}{
-		{"label first, then comment", "", 0, calls},
-		{"error stops the sequence", calls[1], exitError, calls[:2]},
-		{"comment error is reported", calls[2], exitError, calls},
+		{"stays out of the pool at every step", "", 0, calls},
+		{"error before the handoff keeps the approval", calls[0], exitError, calls[:1]},
+		{"comment error is reported", calls[1], exitError, calls[:2]},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -55,6 +55,9 @@ func (c client) approve(cand issue, labelers []string, now time.Time) (*issue, s
 	if reason := rejectReason(after, current, labelers); reason != "" {
 		return nil, reason, nil
 	}
+	if len(candidates([]issue{current.issue})) == 0 {
+		return nil, "blocked, or got an excluded label, since it was listed", nil
+	}
 	if reason := notDue(current.Body, now); reason != "" {
 		return nil, reason, nil
 	}
