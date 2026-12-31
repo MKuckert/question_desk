@@ -10,7 +10,7 @@ When an Agent asks me questions through the built-in AskUserQuestion tool, I am 
 
 ## Solution
 
-The Question Desk: a desktop app I start myself, outside the sandbox, which hosts an MCP server on localhost. Any MCP-capable Agent connects to it over HTTP and calls `ask_user_question` with the same shape it already knows from AskUserQuestion, but without the size limits and with room for Markdown context and a recommendation per Question.
+The Question Desk: a desktop app I start myself, outside the sandbox, which hosts an MCP server on localhost. Any MCP-capable Agent connects to it over HTTP and calls `ask_user_question` with the same shape it already knows from AskUserQuestion, but without limits on the number of Questions and Options, and with room for Markdown context and a recommendation per Question.
 
 The app shows each Question Round in a large, focused window: one Question at a time, the Agent's Options as big cards, a Note field that is always available, Back/Next navigation, a step bar to jump around, and a Review Page before I Submit. When I Submit (or Cancel), the Agent receives a result in the same format as AskUserQuestion, so it understands my Answers immediately. Several Agents can wait at the same time; a sidebar lets me switch between their Question Rounds in any order. If a client drops the long-running call, nothing is lost: the Agent can pick up the result later using its Ticket.
 
@@ -29,7 +29,7 @@ The app shows each Question Round in a large, focused window: one Question at a 
 9. As an Agent, I want to mark a Question as `multiSelect`, so that the user can pick several Options.
 10. As an Agent, I want to pass an optional `title` for the Question Round, so that the user knows what the round is about.
 11. As an Agent, I want to pass an optional `source` (e.g. project name or working directory), so that the user can tell my rounds apart from other Agents'.
-12. As an Agent, I want invalid input (duplicate question texts, duplicate Option labels, empty question list, `multiSelect` without Options, missing required fields) to be rejected immediately with a precise error, so that I can correct my call instead of confusing the user.
+12. As an Agent, I want invalid input (duplicate question texts, duplicate Option labels, empty question list, `multiSelect` without Options, missing required fields, texts above the length limits of ADR 0004) to be rejected immediately with a precise error, so that I can correct my call instead of confusing the user.
 13. As an Agent, I want the tool description to explain how to use the tool well (bundle related Questions, put context in `body`, always give a Recommendation, choose a unique Ticket and reuse it after a dropped call), so that I produce good grilling rounds without extra prompting.
 
 ### Receiving answers (Agent side)
@@ -146,7 +146,7 @@ One binary crate, with a library target so tests and the demo client can use it.
 - `wait_for_answers` input: `ticket`. Output: the same result, or `status: pending` with `title` and `questions` (question texts).
 - A repeated `ask_user_question` with a known Ticket and identical Questions reattaches (blocks, or returns the finished result); with different Questions it is a tool error.
 - Validation failures and unknown Tickets: tool error (`isError: true`) with a precise message.
-- Agent Session label: `clientInfo.title`, else `clientInfo.name` (from the request `_meta`, when available), + `source`; fallback "Unknown client". Claude Code sends `{"name": "claude-code", "title": "Claude Code", ...}`.
+- Agent Session label: `clientInfo.title`, else `clientInfo.name` (from the request `_meta`, when available), + `source`; fallback "Unknown client". Name and title are shortened to 200 characters. Claude Code sends `{"name": "claude-code", "title": "Claude Code", ...}`.
 
 ### Behaviour details
 

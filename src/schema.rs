@@ -13,6 +13,11 @@ use crate::descriptions::{ask, output, wait};
 
 pub const MAX_TICKET_LEN: usize = 64;
 
+pub const MAX_SHORT_TEXT_CHARS: usize = 200;
+pub const MAX_LONG_TEXT_CHARS: usize = 10_000;
+pub const MAX_BODY_CHARS: usize = 20_000;
+pub const MAX_ROUND_CHARS: usize = 100_000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AskInput {
@@ -98,7 +103,51 @@ const MISSING_TICKET: &str = "`ticket` is required: choose a unique id for this 
 impl AskInput {
     pub fn validate(&self) -> Result<(), String> {
         validate_ticket(&self.ticket)?;
+        self.validate_lengths()?;
         validate_questions(&self.questions)
+    }
+
+    fn validate_lengths(&self) -> Result<(), String> {
+        let mut total = 0;
+        let mut check = |path: String, text: Option<&str>, limit: usize| {
+            let chars = text.map_or(0, |t| t.chars().count());
+            total += chars;
+            if chars > limit {
+                return Err(format!(
+                    "`{path}` has {chars} characters; at most {limit} are allowed; shorten the text"
+                ));
+            }
+            Ok(())
+        };
+        check("title".into(), self.title.as_deref(), MAX_SHORT_TEXT_CHARS)?;
+        check(
+            "source".into(),
+            self.source.as_deref(),
+            MAX_SHORT_TEXT_CHARS,
+        )?;
+        for (i, q) in self.questions.iter().enumerate() {
+            let at = |field: &str| format!("questions[{i}].{field}");
+            check(at("question"), Some(&q.question), MAX_LONG_TEXT_CHARS)?;
+            check(at("header"), Some(&q.header), MAX_SHORT_TEXT_CHARS)?;
+            check(at("body"), q.body.as_deref(), MAX_BODY_CHARS)?;
+            check(
+                at("recommended"),
+                q.recommended.as_deref(),
+                MAX_LONG_TEXT_CHARS,
+            )?;
+            for (j, o) in q.options.iter().enumerate() {
+                let at = |field: &str| at(&format!("options[{j}].{field}"));
+                check(at("label"), Some(&o.label), MAX_SHORT_TEXT_CHARS)?;
+                check(at("description"), Some(&o.description), MAX_LONG_TEXT_CHARS)?;
+                check(at("preview"), o.preview.as_deref(), MAX_BODY_CHARS)?;
+            }
+        }
+        if total > MAX_ROUND_CHARS {
+            return Err(format!(
+                "the texts of the round have {total} characters together; at most {MAX_ROUND_CHARS} are allowed; shorten the texts or split the round"
+            ));
+        }
+        Ok(())
     }
 }
 
