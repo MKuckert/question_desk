@@ -13,10 +13,9 @@ use crate::descriptions::{ask, output, wait};
 
 pub const MAX_TICKET_LEN: usize = 64;
 
-/// Limits for the texts of a new round, in Unicode code points (ADR 0004).
-pub const MAX_LABEL_CHARS: usize = 200;
-pub const MAX_PROSE_CHARS: usize = 10_000;
-pub const MAX_CONTENT_CHARS: usize = 20_000;
+pub const MAX_SHORT_TEXT_CHARS: usize = 200;
+pub const MAX_LONG_TEXT_CHARS: usize = 10_000;
+pub const MAX_BODY_CHARS: usize = 20_000;
 pub const MAX_ROUND_CHARS: usize = 100_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -122,19 +121,27 @@ impl AskInput {
             }
             Ok(())
         };
-        check("title".into(), self.title.as_deref(), MAX_LABEL_CHARS)?;
-        check("source".into(), self.source.as_deref(), MAX_LABEL_CHARS)?;
+        check("title".into(), self.title.as_deref(), MAX_SHORT_TEXT_CHARS)?;
+        check(
+            "source".into(),
+            self.source.as_deref(),
+            MAX_SHORT_TEXT_CHARS,
+        )?;
         for (i, q) in self.questions.iter().enumerate() {
             let at = |field: &str| format!("questions[{i}].{field}");
-            check(at("question"), Some(&q.question), MAX_PROSE_CHARS)?;
-            check(at("header"), Some(&q.header), MAX_LABEL_CHARS)?;
-            check(at("body"), q.body.as_deref(), MAX_CONTENT_CHARS)?;
-            check(at("recommended"), q.recommended.as_deref(), MAX_PROSE_CHARS)?;
+            check(at("question"), Some(&q.question), MAX_LONG_TEXT_CHARS)?;
+            check(at("header"), Some(&q.header), MAX_SHORT_TEXT_CHARS)?;
+            check(at("body"), q.body.as_deref(), MAX_BODY_CHARS)?;
+            check(
+                at("recommended"),
+                q.recommended.as_deref(),
+                MAX_LONG_TEXT_CHARS,
+            )?;
             for (j, o) in q.options.iter().enumerate() {
                 let at = |field: &str| at(&format!("options[{j}].{field}"));
-                check(at("label"), Some(&o.label), MAX_LABEL_CHARS)?;
-                check(at("description"), Some(&o.description), MAX_PROSE_CHARS)?;
-                check(at("preview"), o.preview.as_deref(), MAX_CONTENT_CHARS)?;
+                check(at("label"), Some(&o.label), MAX_SHORT_TEXT_CHARS)?;
+                check(at("description"), Some(&o.description), MAX_LONG_TEXT_CHARS)?;
+                check(at("preview"), o.preview.as_deref(), MAX_BODY_CHARS)?;
             }
         }
         if total > MAX_ROUND_CHARS {
@@ -161,8 +168,7 @@ fn with_thousands_separators(n: usize) -> String {
 }
 
 /// Checks a round's Questions: at least one, with unique non-empty texts and unique
-/// non-empty Option labels. Stored rounds must pass this too: the desk relies on it. Length
-/// limits don't belong here, or stored rounds above them would no longer load (ADR 0004).
+/// non-empty Option labels. Stored rounds must pass this too: the desk relies on it.
 pub fn validate_questions(questions: &[Question]) -> Result<(), String> {
     if questions.is_empty() {
         return Err("`questions` must contain at least one question".into());
@@ -283,6 +289,28 @@ pub struct Annotation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tool_descriptions_name_the_limits_that_are_enforced() {
+        for (description, limit) in [
+            (ask::TITLE, MAX_SHORT_TEXT_CHARS),
+            (ask::SOURCE, MAX_SHORT_TEXT_CHARS),
+            (ask::question::HEADER, MAX_SHORT_TEXT_CHARS),
+            (ask::option::LABEL, MAX_SHORT_TEXT_CHARS),
+            (ask::question::QUESTION, MAX_LONG_TEXT_CHARS),
+            (ask::question::RECOMMENDED, MAX_LONG_TEXT_CHARS),
+            (ask::option::DESCRIPTION, MAX_LONG_TEXT_CHARS),
+            (ask::question::BODY, MAX_BODY_CHARS),
+            (ask::option::PREVIEW, MAX_BODY_CHARS),
+            (ask::QUESTIONS, MAX_ROUND_CHARS),
+        ] {
+            let named = format!("max {} characters.", with_thousands_separators(limit));
+            assert!(
+                description.to_lowercase().ends_with(&named),
+                "{description:?} names {named:?}"
+            );
+        }
+    }
 
     #[test]
     fn windows_device_names_are_reserved_in_any_case_and_with_any_extension() {

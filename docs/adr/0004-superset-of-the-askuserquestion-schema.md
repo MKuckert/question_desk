@@ -19,7 +19,7 @@ The texts of a new round have length limits, counted in Unicode code points:
 | `body`, Option `preview` | 20,000 |
 | all of these in one round together | 100,000 |
 
-A `body` is laid out as a whole, and the History shows all Questions of a round at once, so very long texts freeze the window and use up memory, again at every start because the round is stored. The limit for the round exists because a limit per text is not enough for the History. A call above a limit is rejected; the client's name and title are shortened to 200 characters instead, because the Agent can't change them. Rounds that are already stored are not checked, so that they still load.
+A `body` is laid out as a whole, and the History shows all Questions of a round at once, so very long texts freeze the window and use up memory, again at every start because the round is stored. The limit for the round exists because a limit per text is not enough for the History. A call above a limit is rejected; the client's name and title are shortened to 200 characters instead, because the Agent can't change them. Rounds that are already stored are not checked, so that they still load. Every `ask_user_question` call is checked, a repeated one included: the result of a stored round above a limit is picked up with `wait_for_answers`.
 
 There is still no limit on the number of Questions or Options: a long grilling is a legitimate use, and the limit for the round bounds them indirectly. The number of open rounds has none either: flooding the sidebar needs the access token, and the user notices it right away.
 

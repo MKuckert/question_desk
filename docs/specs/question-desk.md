@@ -10,7 +10,7 @@ When an Agent asks me questions through the built-in AskUserQuestion tool, I am 
 
 ## Solution
 
-The Question Desk: a desktop app I start myself, outside the sandbox, which hosts an MCP server on localhost. Any MCP-capable Agent connects to it over HTTP and calls `ask_user_question` with the same shape it already knows from AskUserQuestion, but without the size limits and with room for Markdown context and a recommendation per Question.
+The Question Desk: a desktop app I start myself, outside the sandbox, which hosts an MCP server on localhost. Any MCP-capable Agent connects to it over HTTP and calls `ask_user_question` with the same shape it already knows from AskUserQuestion, but without limits on the number of Questions and Options, and with room for Markdown context and a recommendation per Question.
 
 The app shows each Question Round in a large, focused window: one Question at a time, the Agent's Options as big cards, a Note field that is always available, Back/Next navigation, a step bar to jump around, and a Review Page before I Submit. When I Submit (or Cancel), the Agent receives a result in the same format as AskUserQuestion, so it understands my Answers immediately. Several Agents can wait at the same time; a sidebar lets me switch between their Question Rounds in any order. If a client drops the long-running call, nothing is lost: the Agent can pick up the result later using its Ticket.
 
