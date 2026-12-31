@@ -1,6 +1,6 @@
 # 4. Input schema is a superset of AskUserQuestion; output follows its format
 
-Status: accepted (2026-11-12)
+Status: accepted (2026-11-12), revised (2026-12-31): length limits for texts
 
 ## Context
 
@@ -9,6 +9,19 @@ Agents already know the built-in AskUserQuestion tool (1–4 questions, 2–4 op
 ## Decision
 
 Keep every AskUserQuestion field name and meaning, lift the count limits (any number of Questions, 0..n Options), and add optional `body` (Markdown), `recommended` (per Question), and `title` / `source` (per call). One added field is required: the Agent-chosen `ticket` (per call; see ADR 0003, revised after spike 2). Validate strictly; invalid input is rejected as a tool error with a precise, correctable message (duplicate question texts or labels, empty question list, `multiSelect` without Options, …).
+
+The texts of a new round have length limits, counted in Unicode code points:
+
+| Text | Limit |
+|---|---|
+| `title`, `source`, `header`, Option `label` | 200 |
+| `question`, Option `description`, `recommended` | 10,000 |
+| `body`, Option `preview` | 20,000 |
+| all of these in one round together | 100,000 |
+
+A `body` is laid out as a whole, and the History shows all Questions of a round at once, so very long texts freeze the window and use up memory, again at every start because the round is stored. The limit for the round exists because a limit per text is not enough for the History. A call above a limit is rejected; the client's name and title are shortened to 200 characters instead, because the Agent can't change them. Rounds that are already stored are not checked, so that they still load.
+
+There is still no limit on the number of Questions or Options: a long grilling is a legitimate use, and the limit for the round bounds them indirectly. The number of open rounds has none either: flooding the sidebar needs the access token, and the user notices it right away.
 
 Output: `structuredContent` with `answers` and `annotations` (notes) keyed by question text like the original, plus `status` (`answered` | `cancelled`) and `ticket`. The text content uses the original one-line shape for short answers and switches to a per-question Markdown block format when an answer is multi-line or long. Markdown is generated with a library (`pulldown-cmark-to-cmark`), never by string concatenation.
 

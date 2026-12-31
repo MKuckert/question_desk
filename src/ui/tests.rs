@@ -868,14 +868,13 @@ fn the_top_bar_and_the_banner_fit_the_smallest_window_with_long_titles() {
     stored.title = Some(long.clone());
     Store::new(dir.path()).save(&stored).unwrap();
     let desk = Desk::with_store(Store::new(dir.path()));
-    drop(ask_round(
-        &desk,
-        serde_json::json!({
-            "ticket": "db-1",
-            "title": long,
-            "questions": [{ "question": "Which one?", "header": "Choice" }]
-        }),
-    ));
+    let mut input = crate::schema::parse_ask(serde_json::json!({
+        "ticket": "db-1",
+        "questions": [{ "question": "Which one?", "header": "Choice" }]
+    }))
+    .unwrap();
+    input.title = Some(long);
+    drop(desk.ask(input, None).unwrap());
     let _again = desk.pickup("old", None).unwrap();
     let mut window = Window::new(desk);
     window.collapse_sidebar();

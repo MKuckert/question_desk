@@ -36,7 +36,7 @@ use crate::{
     desk::{Attachment, Client},
     format::{self, RoundResult},
     rejections::{Rejection, Rejections, UnknownTickets},
-    schema::{self, AskInput, Output, WaitInput},
+    schema::{self, AskInput, MAX_LABEL_CHARS, Output, WaitInput},
     store::for_log,
 };
 
@@ -242,9 +242,13 @@ fn heartbeat_failure(ticket: &str, error: &ServiceError) -> String {
 
 fn client_of(context: &RequestContext<RoleServer>) -> Option<Client> {
     context.meta.client_info().map(|c| Client {
-        name: c.name,
-        title: c.title,
+        name: shortened(c.name),
+        title: c.title.map(shortened),
     })
+}
+
+fn shortened(client_text: String) -> String {
+    client_text.chars().take(MAX_LABEL_CHARS).collect()
 }
 
 #[derive(Clone)]
