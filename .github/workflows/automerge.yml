@@ -78,8 +78,10 @@ jobs:
               | ($files | add // []) as $files
               | ($events | add // []) as $events
               | ([$files[] | .filename, .previous_filename // empty
-                | select(test("^(\\.github|\\.claude|docs/agents|\\.mcp\\.json|\\.sandbox|run_harness\\.sh|\\.cargo|tools)(/|$)|(^|/)(AGENTS|CLAUDE)\\.md$"))]
-                | first) as $manual
+                | select(
+                    test("^(\\.github|\\.claude|docs/agents|\\.mcp\\.json|\\.sandbox|run_harness\\.sh|\\.cargo|tools)(/|$)"; "i")
+                    or test("(^|/)(AGENTS|CLAUDE)\\.md$"; "i"))]
+                | first) as $protected_file
               | (($review.body // "") | gsub("\r"; "") | split("\n")
                 | map(select(test("^\\s*(<!--.*-->\\s*)?$") | not)) | first) as $heading
               | if .state != "open" then "not open"
@@ -88,7 +90,7 @@ jobs:
                 elif .base.ref != .base.repo.default_branch then "not for the default branch"
                 elif all(.labels[]; .name != env.LABEL) then "no label \(env.LABEL)"
                 elif .changed_files != ($files | length) then "incomplete file list"
-                elif $manual then "changes \($manual)"
+                elif $protected_file then "changes \($protected_file | gsub("[[:cntrl:]]"; "?"))"
                 elif $review == null then "no review by Copilot"
                 elif $review.commit_id != .head.sha then "Copilot reviewed an older commit"
                 elif any($events[]; .event == "base_ref_changed" and .created_at >= $review.submitted_at) then "Copilot reviewed it for another base branch"
