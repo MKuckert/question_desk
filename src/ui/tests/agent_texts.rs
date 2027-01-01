@@ -8,7 +8,6 @@ const MULTI_LINE: &str = "a\tb\nc\u{1b}d\u{202a}e\u{2069}f";
 const MULTI_LINE_SHOWN: &str = "a\tb\nc\\u{1b}d\\u{202a}e\\u{2069}f";
 const EMOJI: &str = "👨‍👩‍👧 and ❤️";
 
-/// A name in front tells apart where a text is shown.
 fn one_line(name: &str) -> String {
     format!("{name} {ONE_LINE}")
 }

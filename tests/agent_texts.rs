@@ -66,6 +66,25 @@ fn texts_that_differ_only_in_invisible_characters_are_duplicates() {
 }
 
 #[test]
+fn texts_that_are_shown_alike_are_duplicates() {
+    for lookalike in ["A\nB", "A\tB", "A\r\nB", "A\u{2028}B"] {
+        assert_eq!(
+            parse_ask(round_with(["X", "Y"], ["A B", lookalike])).unwrap_err(),
+            "`questions[1].options[1].label` is shown exactly like `questions[1].options[0].label`, so the user cannot tell them apart; change the wording"
+        );
+    }
+    let lookalikes = ["a\u{202e}", r"a\u{202e}"];
+    for round in [
+        round_with(lookalikes, ["X", "Y"]),
+        round_with(["X", "Y"], lookalikes),
+    ] {
+        let error = parse_ask(round).unwrap_err();
+        assert!(error.contains("is shown exactly like"), "{error}");
+    }
+    parse_ask(round_with(["A B", "A\nB"], ["X", "Y"])).unwrap();
+}
+
+#[test]
 fn identical_texts_are_still_reported_as_plain_duplicates() {
     for round in [
         round_with(["A", "A"], ["X", "Y"]),

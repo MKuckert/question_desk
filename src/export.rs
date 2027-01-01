@@ -76,13 +76,13 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
             .filter(|o| draft.selected.contains(&o.label))
             .map(|o| o.label.as_str())
             .collect();
-        let result = QuestionResult::new(&question.question, &selected, &draft.note)
-            .shown(!selected.is_empty());
-        match result.answer {
+        let (answer, note) = QuestionResult::new(&question.question, &selected, &draft.note)
+            .shown_answer_and_note(!selected.is_empty());
+        match answer {
             Some(answer) => events.extend(labelled("Answer:", &answer)),
             None => events.extend(emphasis("Unanswered")),
         }
-        if let Some(note) = result.note {
+        if let Some(note) = note {
             events.extend(labelled("Note:", &note));
         }
     }

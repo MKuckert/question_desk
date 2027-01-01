@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     descriptions::{ask, output, wait},
-    shown_text::without_invisible,
+    shown_text::{multi_line, one_line, without_invisible},
 };
 
 pub const MAX_TICKET_LEN: usize = 64;
@@ -108,7 +108,7 @@ impl AskInput {
         validate_ticket(&self.ticket)?;
         self.validate_lengths()?;
         validate_questions(&self.questions)?;
-        validate_distinguishable(&self.questions)
+        validate_texts_of_new_questions_look_different(&self.questions)
     }
 
     fn validate_lengths(&self) -> Result<(), String> {
@@ -202,30 +202,37 @@ pub fn validate_questions(questions: &[Question]) -> Result<(), String> {
     Ok(())
 }
 
-/// The user must be able to tell the texts apart. Not part of [`validate_questions`], so that
-/// rounds stored before this check existed still load.
-fn validate_distinguishable(questions: &[Question]) -> Result<(), String> {
-    let texts = questions
-        .iter()
-        .enumerate()
-        .map(|(i, q)| (format!("questions[{i}].question"), q.question.as_str()));
-    reject_lookalikes(texts)?;
+fn validate_texts_of_new_questions_look_different(questions: &[Question]) -> Result<(), String> {
+    let texts = questions.iter().enumerate().map(|(i, q)| {
+        let path = format!("questions[{i}].question");
+        (path, q.question.as_str())
+    });
+    reject_lookalikes(texts, multi_line)?;
     for (i, q) in questions.iter().enumerate() {
         let labels = q.options.iter().enumerate().map(|(j, o)| {
             let path = format!("questions[{i}].options[{j}].label");
             (path, o.label.as_str())
         });
-        reject_lookalikes(labels)?;
+        reject_lookalikes(labels, one_line)?;
     }
     Ok(())
 }
 
-fn reject_lookalikes<'a>(texts: impl Iterator<Item = (String, &'a str)>) -> Result<(), String> {
-    let mut paths = HashMap::new();
+fn reject_lookalikes<'a>(
+    texts: impl Iterator<Item = (String, &'a str)>,
+    shown: fn(&str) -> String,
+) -> Result<(), String> {
+    let mut by_visible_text = HashMap::new();
+    let mut by_shown_text = HashMap::new();
     for (path, text) in texts {
-        if let Some(earlier) = paths.insert(without_invisible(text), path.clone()) {
+        if let Some(earlier) = by_visible_text.insert(without_invisible(text), path.clone()) {
             return Err(format!(
                 "`{path}` differs from `{earlier}` only in invisible characters, so the user cannot tell them apart; remove the invisible characters or change the wording"
+            ));
+        }
+        if let Some(earlier) = by_shown_text.insert(shown(text), path.clone()) {
+            return Err(format!(
+                "`{path}` is shown exactly like `{earlier}`, so the user cannot tell them apart; change the wording"
             ));
         }
     }

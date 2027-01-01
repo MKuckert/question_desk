@@ -135,7 +135,7 @@ Run only the Agent in the sandbox. Its profile needs network access to `127.0.0.
 | Field | Required | Meaning |
 |---|---|---|
 | `ticket` | yes | Agent-chosen id, `[A-Za-z0-9._-]`, not a Windows device name (`con`, `nul.x`, `com1`, …), ideally a readable name and 8 random characters from `a-z 0-9` that the Agent picks itself, e.g. `db-choice-7f3k9q2m`. Reuse it to pick up the answers after a dropped call. |
-| `questions[]` | yes | `question` (unique), `header`, optional `body` (Markdown), `options[]` (`label`, unique in its Question, `description`, optional `preview`), `multiSelect`, optional `recommended`. Texts that differ only in invisible characters are not unique. |
+| `questions[]` | yes | `question` (unique), `header`, optional `body` (Markdown), `options[]` (`label`, unique in its Question, `description`, optional `preview`), `multiSelect`, optional `recommended`. Texts that differ only in invisible characters, or look the same in the window, are not unique. |
 | `title` | no | What the round is about. |
 | `source` | no | Project or working directory, to tell Agents apart. |
 
@@ -152,7 +152,7 @@ A repeated `ask_user_question` with the same Ticket and the same Questions reatt
 - The Note field is always there. Without a selected Option, the Note is your Answer.
 - `Tab` focuses the Note and `Esc` leaves it. `Enter` outside the Note, with nothing selected or noted yet, accepts the Recommendation and moves on. `⌘↩` / `Ctrl+Enter` goes to the next Question (Submit on the Review Page), `⌘⇧↩` goes back, and `Esc` outside the Note cancels the round after confirmation.
 - An image in a `body` shows as a card with its source. **Load image** loads that one PNG or JPEG, from an absolute path or `file://` URL on this computer or an `https://` URL; the desk opens no file and no connection for it before you click, and asks again after a restart.
-- Control and direction characters in an Agent's texts show as `\u{…}`, and a line break in a title, label or other text of one line as a space, here and in the Markdown export. A `body` and a `preview` show as sent, and the Agent gets its texts back unchanged.
+- Control characters and direction embeddings, overrides and isolates in an Agent's texts show as `\u{…}`, and a line break in a title, label or other text of one line as a space, here and in the Markdown export. A `body` and a `preview` show as sent, and the Agent gets its texts back unchanged. The Note field shows its text as it will be sent, also an accepted Recommendation.
 - The step bar and the Review Page jump to any Question. Submitting with Unanswered Questions asks first.
 - `⌘+` / `⌘-` zoom; zoom and window size are remembered.
 - Emoji: Edit → Emoji & Symbols or `Ctrl+⌘+Space` on macOS.

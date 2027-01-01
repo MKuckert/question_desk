@@ -107,7 +107,7 @@ pub struct RoundSummary {
 pub struct RoundView {
     pub id: RoundId,
     pub ticket: String,
-    pub session: String,
+    pub session_label: String,
     pub title: Option<String>,
     pub step: Step,
     pub questions: Vec<QuestionView>,
@@ -813,11 +813,8 @@ impl Desk {
             .zip(&round.answers)
             .enumerate()
             .map(|(i, (question, draft))| {
-                let QuestionResult {
-                    answer,
-                    note: answer_note,
-                    ..
-                } = question_result(question, draft).shown(!draft.selected.is_empty());
+                let (answer, answer_note) = question_result(question, draft)
+                    .shown_answer_and_note(!draft.selected.is_empty());
                 let recommended = question.recommended.as_deref();
                 let matches_option = question
                     .options
@@ -858,7 +855,7 @@ impl Desk {
         Some(RoundView {
             id: round.id.clone(),
             ticket: round.ticket.clone(),
-            session: one_line(&round.session),
+            session_label: one_line(&round.session),
             title: round.shown_title(),
             step: round.step,
             questions,

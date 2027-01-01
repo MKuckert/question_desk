@@ -41,18 +41,19 @@ impl QuestionResult {
         }
     }
 
-    /// The Answer and the Note as the user sees them.
-    pub(crate) fn shown(self, has_selected_option: bool) -> Self {
+    pub(crate) fn shown_answer_and_note(
+        &self,
+        has_selected_option: bool,
+    ) -> (Option<String>, Option<String>) {
         let show_answer = if has_selected_option {
             shown_text::one_line
         } else {
             shown_text::multi_line
         };
-        Self {
-            question: shown_text::multi_line(&self.question),
-            answer: self.answer.as_deref().map(show_answer),
-            note: self.note.as_deref().map(shown_text::multi_line),
-        }
+        (
+            self.answer.as_deref().map(show_answer),
+            self.note.as_deref().map(shown_text::multi_line),
+        )
     }
 }
 

@@ -560,7 +560,7 @@ impl App {
         let widths = header::Widths {
             separator: text_width(ui, "/", body.clone()),
             wordmark: text_width(ui, "Question Desk", semibold.clone()),
-            session: text_width(ui, &round.session, body.clone()),
+            session: text_width(ui, &round.session_label, body.clone()),
             title: round
                 .title
                 .as_deref()
@@ -582,7 +582,11 @@ impl App {
             ui.label(RichText::new("/").color(p.border_strong));
         }
         if let Some(budget) = plan.session {
-            truncated_label(ui, RichText::new(&round.session).color(p.muted), budget);
+            truncated_label(
+                ui,
+                RichText::new(&round.session_label).color(p.muted),
+                budget,
+            );
         }
         if let (Some(title), Some(budget)) = (&round.title, plan.title) {
             truncated_label(

@@ -1,8 +1,3 @@
-//! How a text from an Agent is shown in the window and in the Markdown export. What is stored
-//! and returned stays as it was sent, because the question text keys the Answers.
-
-/// For a text of one line: line breaks and tabs become spaces, so that it cannot push other
-/// parts away or imitate a line of the desk.
 pub fn one_line(text: &str) -> String {
     shown(&text.replace("\r\n", "\n"), |_| ' ')
 }
