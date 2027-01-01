@@ -560,7 +560,7 @@ impl App {
         let widths = header::Widths {
             separator: text_width(ui, "/", body.clone()),
             wordmark: text_width(ui, "Question Desk", semibold.clone()),
-            session: text_width(ui, &round.session, body.clone()),
+            session: text_width(ui, &round.session_label, body.clone()),
             title: round
                 .title
                 .as_deref()
@@ -582,7 +582,11 @@ impl App {
             ui.label(RichText::new("/").color(p.border_strong));
         }
         if let Some(budget) = plan.session {
-            truncated_label(ui, RichText::new(&round.session).color(p.muted), budget);
+            truncated_label(
+                ui,
+                RichText::new(&round.session_label).color(p.muted),
+                budget,
+            );
         }
         if let (Some(title), Some(budget)) = (&round.title, plan.title) {
             truncated_label(
@@ -682,7 +686,7 @@ impl App {
                         if response.clicked() {
                             self.desk.select(&round.id);
                         }
-                        self.round_menu(&response, &round.id, &session.label);
+                        self.round_menu(&response, &round.id, &session.session);
                     }
                 }
                 let listed = sessions.iter().map(|s| s.rounds.len()).sum();
@@ -1902,7 +1906,7 @@ fn history_entry(ui: &egui::Ui, entry: &HistoryEntry, selected: bool) -> egui::t
     job.append(
         &format!(
             "\n{}\n{} {} · {}/{} answered",
-            entry.session,
+            entry.session_label,
             outcome_verb(entry.outcome),
             time::clock(entry.finished_at),
             entry.answered,

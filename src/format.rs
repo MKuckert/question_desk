@@ -1,6 +1,9 @@
 use pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 
-use crate::schema::{Annotation, Output, Status};
+use crate::{
+    schema::{Annotation, Output, Status},
+    shown_text,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundResult {
@@ -36,6 +39,21 @@ impl QuestionResult {
             answer,
             note,
         }
+    }
+
+    pub(crate) fn shown_answer_and_note(
+        &self,
+        has_selected_option: bool,
+    ) -> (Option<String>, Option<String>) {
+        let show_answer = if has_selected_option {
+            shown_text::one_line
+        } else {
+            shown_text::multi_line
+        };
+        (
+            self.answer.as_deref().map(show_answer),
+            self.note.as_deref().map(shown_text::multi_line),
+        )
     }
 }
 

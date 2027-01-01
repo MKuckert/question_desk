@@ -8,6 +8,7 @@ mod rejections;
 pub mod schema;
 pub mod search;
 pub mod server;
+mod shown_text;
 pub mod store;
 pub mod ui;
 mod writer;

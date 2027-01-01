@@ -16,6 +16,7 @@ use crate::{
     format::{Outcome, QuestionResult, RoundResult},
     schema::{AskInput, Question},
     search,
+    shown_text::{multi_line, one_line},
     store::{DraftAnswer, RoundId, SkippedFile, Store, StoredRound},
     writer::Writer,
 };
@@ -84,6 +85,8 @@ pub enum Step {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionView {
+    /// The Agent Session as stored; [`Desk::delete_session`] takes it.
+    pub session: String,
     pub label: String,
     pub rounds: Vec<RoundSummary>,
 }
@@ -104,7 +107,7 @@ pub struct RoundSummary {
 pub struct RoundView {
     pub id: RoundId,
     pub ticket: String,
-    pub session: String,
+    pub session_label: String,
     pub title: Option<String>,
     pub step: Step,
     pub questions: Vec<QuestionView>,
@@ -129,7 +132,9 @@ pub struct HistoryEntry {
     pub id: RoundId,
     pub ticket: String,
     pub title: Option<String>,
+    /// The Agent Session as stored; [`Desk::delete_session`] takes it.
     pub session: String,
+    pub session_label: String,
     pub outcome: Outcome,
     pub opened_at: SystemTime,
     pub finished_at: SystemTime,
@@ -456,8 +461,8 @@ impl Desk {
         self.delete_where(|r| &r.id == id);
     }
 
-    pub fn delete_session(&self, label: &str) {
-        self.delete_where(|r| r.session == label);
+    pub fn delete_session(&self, session: &str) {
+        self.delete_where(|r| r.session == session);
     }
 
     pub fn clear_history(&self) {
@@ -660,10 +665,13 @@ impl Desk {
                 id: round.id.clone(),
                 ticket: round.ticket.clone(),
                 title: round
-                    .title
-                    .clone()
-                    .unwrap_or_else(|| round.questions[0].question.clone()),
-                requesters: request.requesters.iter().map(|r| r.label.clone()).collect(),
+                    .shown_title()
+                    .unwrap_or_else(|| multi_line(&round.questions[0].question)),
+                requesters: request
+                    .requesters
+                    .iter()
+                    .map(|r| one_line(&r.label))
+                    .collect(),
                 delivered_at: round.delivered_at.unwrap_or(round.opened_at),
             })
             .collect()
@@ -705,17 +713,18 @@ impl Desk {
             let summary = RoundSummary {
                 id: round.id.clone(),
                 ticket: round.ticket.clone(),
-                title: round.title.clone(),
+                title: round.shown_title(),
                 connected: round.connected(),
                 answered: round.answered_count(),
                 total: round.questions.len(),
                 opened_at: round.opened_at,
                 new: !round.seen,
             };
-            match sessions.iter_mut().find(|s| s.label == round.session) {
+            match sessions.iter_mut().find(|s| s.session == round.session) {
                 Some(session) => session.rounds.push(summary),
                 None => sessions.push(SessionView {
-                    label: round.session.clone(),
+                    session: round.session.clone(),
+                    label: one_line(&round.session),
                     rounds: vec![summary],
                 }),
             }
@@ -750,8 +759,9 @@ impl Desk {
                 Some(HistoryEntry {
                     id: round.id.clone(),
                     ticket: round.ticket.clone(),
-                    title: round.title.clone(),
+                    title: round.shown_title(),
                     session: round.session.clone(),
+                    session_label: one_line(&round.session),
                     outcome: round.outcome()?,
                     opened_at: round.opened_at,
                     finished_at: round.finished_at.unwrap_or(round.opened_at),
@@ -803,19 +813,16 @@ impl Desk {
             .zip(&round.answers)
             .enumerate()
             .map(|(i, (question, draft))| {
-                let QuestionResult {
-                    answer,
-                    note: answer_note,
-                    ..
-                } = question_result(question, draft);
+                let (answer, answer_note) = question_result(question, draft)
+                    .shown_answer_and_note(!draft.selected.is_empty());
                 let recommended = question.recommended.as_deref();
                 let matches_option = question
                     .options
                     .iter()
                     .any(|o| Some(o.label.as_str()) == recommended);
                 QuestionView {
-                    question: question.question.clone(),
-                    header: question.header.clone(),
+                    question: multi_line(&question.question),
+                    header: one_line(&question.header),
                     body: question.body.clone(),
                     multi_select: question.multi_select,
                     options: question
@@ -823,14 +830,14 @@ impl Desk {
                         .iter()
                         .enumerate()
                         .map(|(j, o)| OptionView {
-                            label: o.label.clone(),
-                            description: o.description.clone(),
+                            label: one_line(&o.label),
+                            description: multi_line(&o.description),
                             preview: o.preview.clone(),
                             selected: draft.selected.contains(&j),
                             recommended: Some(o.label.as_str()) == recommended,
                         })
                         .collect(),
-                    recommendation_text: recommended.filter(|_| !matches_option).map(str::to_owned),
+                    recommendation_text: recommended.filter(|_| !matches_option).map(multi_line),
                     note: draft.note.clone(),
                     state: if round.step == Step::Question(i) {
                         QuestionState::Current
@@ -848,8 +855,8 @@ impl Desk {
         Some(RoundView {
             id: round.id.clone(),
             ticket: round.ticket.clone(),
-            session: round.session.clone(),
-            title: round.title.clone(),
+            session_label: one_line(&round.session),
+            title: round.shown_title(),
             step: round.step,
             questions,
             connected: round.connected(),
@@ -1162,6 +1169,10 @@ impl Round {
             .zip(&self.answers)
             .flat_map(|(question, draft)| searched_texts(question, draft));
         search::matches(meta.chain(questions), terms)
+    }
+
+    fn shown_title(&self) -> Option<String> {
+        self.title.as_deref().map(one_line)
     }
 
     fn finish(&mut self, outcome: Outcome) {

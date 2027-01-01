@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use eframe::egui::{self, RichText, TextStyle, load::SizedTexture};
 
 use super::{image_source::is_loadable, visible_source::unambiguous_source};
+use crate::shown_text::multi_line;
 
 #[derive(Debug, Clone, Default)]
 pub enum ImageState {
@@ -47,6 +48,7 @@ pub fn draw_image(ui: &mut egui::Ui, source: &str, alt: &str) -> (egui::Rect, bo
             .cloned()
             .unwrap_or_default()
     });
+    let alt = &multi_line(alt);
     let rect = match &state {
         ImageState::Loaded(texture) => loaded_image(ui, source, alt, *texture),
         _ => image_placeholder(ui, source, alt, &state),

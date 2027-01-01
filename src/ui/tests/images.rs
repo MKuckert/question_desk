@@ -27,14 +27,14 @@ fn encoded(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
     bytes.into_inner()
 }
 
-fn png(width: u32, height: u32) -> Vec<u8> {
+pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
     encoded(width, height, ImageFormat::Png)
 }
 
-struct Files(tempfile::TempDir);
+pub(super) struct Files(tempfile::TempDir);
 
 impl Files {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self(tempfile::tempdir().unwrap())
     }
 
@@ -52,7 +52,7 @@ impl Files {
         }
     }
 
-    fn write(&self, name: &str, bytes: &[u8]) -> String {
+    pub(super) fn write(&self, name: &str, bytes: &[u8]) -> String {
         std::fs::write(self.path(name), bytes).unwrap();
         self.source(name)
     }
@@ -97,7 +97,7 @@ impl Window {
         self.settle();
     }
 
-    fn load(&mut self) {
+    pub(super) fn load(&mut self) {
         self.time += 1.0;
         self.click(LOAD);
         self.wait_while_loading();
@@ -115,7 +115,7 @@ impl Window {
         self.click_at(pos, egui::PointerButton::Primary);
     }
 
-    fn hover(&mut self, pos: egui::Pos2) {
+    pub(super) fn hover(&mut self, pos: egui::Pos2) {
         self.frame(vec![egui::Event::PointerMoved(pos)], false);
         for _ in 0..60 {
             self.frame(vec![], false);
