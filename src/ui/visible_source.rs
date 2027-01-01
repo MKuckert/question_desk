@@ -1,5 +1,7 @@
 use unicode_general_category::{GeneralCategory, get_general_category};
 
+use crate::shown_text::is_invisible;
+
 pub fn visible_source(source: &str) -> String {
     escaped(source, is_invisible)
 }
@@ -30,32 +32,6 @@ fn escaped(source: &str, is_escaped: fn(char) -> bool) -> String {
         }
     }
     shown
-}
-
-/// Control characters, line and paragraph separators, and Unicode's `Default_Ignorable_Code_Point`
-/// and invisible format characters, which include the direction controls.
-fn is_invisible(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{ad}'
-                | '\u{34f}'
-                | '\u{61c}'
-                | '\u{115f}'..='\u{1160}'
-                | '\u{17b4}'..='\u{17b5}'
-                | '\u{180b}'..='\u{180f}'
-                | '\u{200b}'..='\u{200f}'
-                | '\u{2028}'..='\u{202e}'
-                | '\u{2060}'..='\u{206f}'
-                | '\u{3164}'
-                | '\u{fe00}'..='\u{fe0f}'
-                | '\u{feff}'
-                | '\u{ffa0}'
-                | '\u{fff0}'..='\u{fffb}'
-                | '\u{1bca0}'..='\u{1bca3}'
-                | '\u{1d173}'..='\u{1d17a}'
-                | '\u{e0000}'..='\u{e0fff}'
-        )
 }
 
 fn is_mark_or_blank(c: char) -> bool {

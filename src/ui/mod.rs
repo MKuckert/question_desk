@@ -682,7 +682,7 @@ impl App {
                         if response.clicked() {
                             self.desk.select(&round.id);
                         }
-                        self.round_menu(&response, &round.id, &session.label);
+                        self.round_menu(&response, &round.id, &session.session);
                     }
                 }
                 let listed = sessions.iter().map(|s| s.rounds.len()).sum();
@@ -1902,7 +1902,7 @@ fn history_entry(ui: &egui::Ui, entry: &HistoryEntry, selected: bool) -> egui::t
     job.append(
         &format!(
             "\n{}\n{} {} · {}/{} answered",
-            entry.session,
+            entry.session_label,
             outcome_verb(entry.outcome),
             time::clock(entry.finished_at),
             entry.answered,

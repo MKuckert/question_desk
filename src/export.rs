@@ -3,19 +3,20 @@ use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
 
 use crate::{
     format::{QuestionResult, labelled},
+    shown_text::{multi_line, one_line},
     store::{Status, StoredRound},
 };
 
 /// The round as Markdown: title, Agent Session, Ticket and times, then per Question its
 /// text, body, all Options with the chosen ones checked, the Answer and the Note. Times
-/// are shown in `tz`. Text from the Agent and the user is escaped, except the Markdown
-/// bodies, which are quoted.
+/// are shown in `tz`. Text from the Agent and the user is escaped, and its control and
+/// direction characters are made visible, except in the Markdown bodies, which are quoted.
 pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
     let mut events = Vec::new();
     heading(
         &mut events,
         HeadingLevel::H1,
-        round.title.as_deref().unwrap_or(&round.ticket),
+        &one_line(round.title.as_deref().unwrap_or(&round.ticket)),
     );
     let time = |t: jiff::Timestamp| {
         t.to_zoned_datetime(tz.clone())
@@ -23,7 +24,7 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
             .to_string()
     };
     let mut meta = vec![
-        format!("Agent Session: {}", round.session),
+        format!("Agent Session: {}", one_line(&round.session)),
         format!("Ticket: {}", round.ticket),
         format!("Opened: {}", time(round.opened_at)),
     ];
@@ -40,12 +41,11 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
         heading(
             &mut events,
             HeadingLevel::H2,
-            &format!("{}. {}", i + 1, question.question),
+            &format!("{}. {}", i + 1, multi_line(&question.question)),
         );
         // Emphasis cannot be empty or start or end with whitespace in Markdown, so the
         // header's whitespace is collapsed and an empty header is left out.
-        let header = question
-            .header
+        let header = one_line(&question.header)
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
@@ -60,9 +60,9 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
         list(
             &mut events,
             question.options.iter().map(|o| {
-                let mut text = o.label.clone();
+                let mut text = one_line(&o.label);
                 if !o.description.is_empty() {
-                    text += &format!(": {}", o.description);
+                    text += &format!(": {}", multi_line(&o.description));
                 }
                 if question.recommended.as_ref() == Some(&o.label) {
                     text += " (recommended)";
@@ -76,7 +76,8 @@ pub fn markdown(round: &StoredRound, tz: &TimeZone) -> String {
             .filter(|o| draft.selected.contains(&o.label))
             .map(|o| o.label.as_str())
             .collect();
-        let result = QuestionResult::new(&question.question, &selected, &draft.note);
+        let result = QuestionResult::new(&question.question, &selected, &draft.note)
+            .shown(!selected.is_empty());
         match result.answer {
             Some(answer) => events.extend(labelled("Answer:", &answer)),
             None => events.extend(emphasis("Unanswered")),

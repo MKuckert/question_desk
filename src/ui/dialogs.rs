@@ -3,6 +3,7 @@ use eframe::egui::{self, Frame, Key, RichText, class::HasClasses as _};
 use crate::{
     config::Config,
     desk::RoundView,
+    shown_text::one_line,
     store::{RoundId, Status},
 };
 
@@ -145,7 +146,7 @@ impl App {
                 let round = self.desk.export(id);
                 let name = round
                     .as_ref()
-                    .and_then(|r| r.title.clone())
+                    .and_then(|r| r.title.as_deref().map(one_line))
                     .map_or_else(|| "The round".to_owned(), |t| format!("“{t}”"));
                 let open = round.is_some_and(|r| r.status == Status::Open);
                 Confirmation {
@@ -163,11 +164,12 @@ impl App {
                     destructive: true,
                 }
             }
-            Dialog::DeleteSession(label) => Confirmation {
+            Dialog::DeleteSession(session) => Confirmation {
                 title: "Delete this Agent Session?".to_owned(),
                 text: format!(
-                    "All rounds of “{label}”, open and finished, are removed from this list \
-                     and from disk. Open ones are cancelled first."
+                    "All rounds of “{}”, open and finished, are removed from this list \
+                     and from disk. Open ones are cancelled first.",
+                    one_line(session)
                 ),
                 confirm: "Delete all its rounds",
                 dismiss: "Cancel",
@@ -216,7 +218,7 @@ impl App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             Dialog::DeleteRound(id) => self.desk.delete(&id),
-            Dialog::DeleteSession(label) => self.desk.delete_session(&label),
+            Dialog::DeleteSession(session) => self.desk.delete_session(&session),
             Dialog::ClearHistory => self.desk.clear_history(),
             Dialog::SavePruning(config) => self.apply_settings(config),
         }

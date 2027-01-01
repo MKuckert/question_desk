@@ -4,12 +4,15 @@
 //! names, no count limits, plus `body`, `recommended`, `title`, `source` and the required
 //! Agent-chosen `ticket` (ADR 0003).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::descriptions::{ask, output, wait};
+use crate::{
+    descriptions::{ask, output, wait},
+    shown_text::without_invisible,
+};
 
 pub const MAX_TICKET_LEN: usize = 64;
 
@@ -104,7 +107,8 @@ impl AskInput {
     pub fn validate(&self) -> Result<(), String> {
         validate_ticket(&self.ticket)?;
         self.validate_lengths()?;
-        validate_questions(&self.questions)
+        validate_questions(&self.questions)?;
+        validate_distinguishable(&self.questions)
     }
 
     fn validate_lengths(&self) -> Result<(), String> {
@@ -193,6 +197,36 @@ pub fn validate_questions(questions: &[Question]) -> Result<(), String> {
                     o.label
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+/// The user must be able to tell the texts apart. Not part of [`validate_questions`], so that
+/// rounds stored before this check existed still load.
+fn validate_distinguishable(questions: &[Question]) -> Result<(), String> {
+    let texts = questions
+        .iter()
+        .enumerate()
+        .map(|(i, q)| (format!("questions[{i}].question"), q.question.as_str()));
+    reject_lookalikes(texts)?;
+    for (i, q) in questions.iter().enumerate() {
+        let labels = q.options.iter().enumerate().map(|(j, o)| {
+            let path = format!("questions[{i}].options[{j}].label");
+            (path, o.label.as_str())
+        });
+        reject_lookalikes(labels)?;
+    }
+    Ok(())
+}
+
+fn reject_lookalikes<'a>(texts: impl Iterator<Item = (String, &'a str)>) -> Result<(), String> {
+    let mut paths = HashMap::new();
+    for (path, text) in texts {
+        if let Some(earlier) = paths.insert(without_invisible(text), path.clone()) {
+            return Err(format!(
+                "`{path}` differs from `{earlier}` only in invisible characters, so the user cannot tell them apart; remove the invisible characters or change the wording"
+            ));
         }
     }
     Ok(())
