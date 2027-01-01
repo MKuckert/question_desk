@@ -87,7 +87,14 @@ impl Window {
             .iter()
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text) => {
-                    Some((text.galley.text().to_owned(), text.visual_bounding_rect()))
+                    let drawn = text.visual_bounding_rect();
+                    // No system fonts here: a text like the macOS key "↩" may draw nothing.
+                    let rect = if drawn.is_finite() {
+                        drawn
+                    } else {
+                        text.galley.rect.translate(text.pos.to_vec2())
+                    };
+                    Some((text.galley.text().to_owned(), rect))
                 }
                 _ => None,
             })
