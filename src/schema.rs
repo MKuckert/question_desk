@@ -4,12 +4,15 @@
 //! names, no count limits, plus `body`, `recommended`, `title`, `source` and the required
 //! Agent-chosen `ticket` (ADR 0003).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::descriptions::{ask, output, wait};
+use crate::{
+    descriptions::{ask, output, wait},
+    shown_text::{multi_line, one_line, without_invisible},
+};
 
 pub const MAX_TICKET_LEN: usize = 64;
 
@@ -104,7 +107,8 @@ impl AskInput {
     pub fn validate(&self) -> Result<(), String> {
         validate_ticket(&self.ticket)?;
         self.validate_lengths()?;
-        validate_questions(&self.questions)
+        validate_questions(&self.questions)?;
+        validate_texts_of_new_questions_look_different(&self.questions)
     }
 
     fn validate_lengths(&self) -> Result<(), String> {
@@ -193,6 +197,43 @@ pub fn validate_questions(questions: &[Question]) -> Result<(), String> {
                     o.label
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+fn validate_texts_of_new_questions_look_different(questions: &[Question]) -> Result<(), String> {
+    let texts = questions.iter().enumerate().map(|(i, q)| {
+        let path = format!("questions[{i}].question");
+        (path, q.question.as_str())
+    });
+    reject_lookalikes(texts, multi_line)?;
+    for (i, q) in questions.iter().enumerate() {
+        let labels = q.options.iter().enumerate().map(|(j, o)| {
+            let path = format!("questions[{i}].options[{j}].label");
+            (path, o.label.as_str())
+        });
+        reject_lookalikes(labels, one_line)?;
+    }
+    Ok(())
+}
+
+fn reject_lookalikes<'a>(
+    texts: impl Iterator<Item = (String, &'a str)>,
+    shown: fn(&str) -> String,
+) -> Result<(), String> {
+    let mut by_visible_text = HashMap::new();
+    let mut by_shown_text = HashMap::new();
+    for (path, text) in texts {
+        if let Some(earlier) = by_visible_text.insert(without_invisible(text), path.clone()) {
+            return Err(format!(
+                "`{path}` differs from `{earlier}` only in invisible characters, so the user cannot tell them apart; remove the invisible characters or change the wording"
+            ));
+        }
+        if let Some(earlier) = by_shown_text.insert(without_invisible(&shown(text)), path.clone()) {
+            return Err(format!(
+                "`{path}` is shown exactly like `{earlier}`, so the user cannot tell them apart; change the wording"
+            ));
         }
     }
     Ok(())

@@ -244,3 +244,55 @@ fn headers_that_cannot_be_emphasised_do_not_break_the_export() {
         );
     }
 }
+
+#[test]
+fn special_characters_in_texts_are_shown_safely() {
+    let one_line =
+        |name: &str| format!("{name}\ta\r\nb\u{2028}c\u{85}d\u{1b}e\u{9b}f\u{202e}g\u{2066}h");
+    let multi_line = |name: &str| format!("{name}\ta\nb\u{1b}c\u{202e}d");
+    let mut round = storage_round(Status::Answered);
+    round.title = Some(one_line("Title"));
+    round.session = one_line("Session");
+    let question = &mut round.questions[0];
+    question.question = multi_line("Question");
+    question.header = one_line("Header");
+    question.body = Some("Body \u{202e}a".to_owned());
+    question.options = vec![option(&one_line("Label"), &multi_line("Description"))];
+    round.answers[0] = answer(&[&one_line("Label")], &multi_line("Note"));
+    round.answers[2] = answer(&[], &multi_line("Answer"));
+    let text = markdown(&round);
+
+    let one_line_shown =
+        |name: &str| format!(r"{name} a b c d\u{{1b}}e\u{{9b}}f\u{{202e}}g\u{{2066}}h");
+    for shown in [
+        format!("# {}\n", one_line_shown("Title")),
+        format!("* Agent Session: {}\n", one_line_shown("Session")),
+        format!("*{}*\n", one_line_shown("Header")),
+        format!("* [x] {}: Description\ta&#10;b", one_line_shown("Label")),
+        format!("**Answer:** {}\n", one_line_shown("Label")),
+        "**Note:** Note\ta\nb\\u{1b}c\\u{202e}d\n".to_owned(),
+        "**Answer:** Answer\ta\nb\\u{1b}c\\u{202e}d\n".to_owned(),
+        "## 1\\. Question\ta&#10;b".to_owned(),
+        "Body \u{202e}a\n".to_owned(),
+    ] {
+        assert!(text.contains(&shown), "{shown:?} in {text:?}");
+    }
+    assert_eq!(text.matches(r"b\u{1b}c\u{202e}d").count(), 4, "{text:?}");
+    assert!(!text.contains(['\u{1b}', '\u{9b}', '\u{2066}', '\u{2028}']));
+    assert_eq!(text.matches('\u{202e}').count(), 1, "only in the body");
+}
+
+#[test]
+fn emoji_and_other_invisible_characters_are_exported_as_sent() {
+    let title = "👨‍👩‍👧 ❤️ می\u{200c}خواهم a\u{200b}b";
+    let mut round = storage_round(Status::Answered);
+    round.title = Some(title.to_owned());
+    assert!(markdown(&round).starts_with(&format!("# {title}\n")));
+}
+
+#[test]
+fn a_note_without_visible_text_stays_no_answer() {
+    let mut round = storage_round(Status::Answered);
+    round.answers[2] = answer(&[], "\u{b}\u{c}");
+    assert!(markdown(&round).ends_with("*Unanswered*\n"));
+}
