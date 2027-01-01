@@ -230,7 +230,7 @@ fn reject_lookalikes<'a>(
                 "`{path}` differs from `{earlier}` only in invisible characters, so the user cannot tell them apart; remove the invisible characters or change the wording"
             ));
         }
-        if let Some(earlier) = by_shown_text.insert(shown(text), path.clone()) {
+        if let Some(earlier) = by_shown_text.insert(without_invisible(&shown(text)), path.clone()) {
             return Err(format!(
                 "`{path}` is shown exactly like `{earlier}`, so the user cannot tell them apart; change the wording"
             ));

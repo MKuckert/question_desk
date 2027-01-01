@@ -67,7 +67,7 @@ fn texts_that_differ_only_in_invisible_characters_are_duplicates() {
 
 #[test]
 fn texts_that_are_shown_alike_are_duplicates() {
-    for lookalike in ["A\nB", "A\tB", "A\r\nB", "A\u{2028}B"] {
+    for lookalike in ["A\n\u{200b}B", "A\nB", "A\tB", "A\r\nB", "A\u{2028}B"] {
         assert_eq!(
             parse_ask(round_with(["X", "Y"], ["A B", lookalike])).unwrap_err(),
             "`questions[1].options[1].label` is shown exactly like `questions[1].options[0].label`, so the user cannot tell them apart; change the wording"
