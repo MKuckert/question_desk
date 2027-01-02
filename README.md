@@ -79,6 +79,19 @@ data_dir = "~/rounds"       # default: ~/.local/share/question-desk ($XDG_DATA_H
 
 `persistence` and `data_dir` take effect when Question Desk starts; after changing them, restart it (open rounds survive the restart when stored). `retention_days` applies at once: pruning runs at startup, every hour, and when you save Settings, re-reading `config.toml` first. Changing `data_dir` starts with the rounds stored in the new folder; the old one is left as it is. Only one Question Desk uses a `data_dir` at a time: a second one keeps its rounds in memory only and tells you so.
 
+### Logging
+
+Question Desk logs to the terminal you start it from (stderr). The environment variable `RUST_LOG` sets what is logged and replaces the default, `info,rmcp=warn`. For debug output without whole rounds in it, use:
+
+```sh
+RUST_LOG=debug,rmcp=warn,webbrowser=info question-desk
+```
+
+- `rmcp=warn` matters most: with `RUST_LOG=trace`, and up to v0.6.0 also with `RUST_LOG=debug`, the MCP library `rmcp` logs whole requests and results, so the log contains Tickets, Questions, Answers and Notes.
+- `webbrowser=info` leaves out the links you open from a Question.
+
+Read any log before you share it: parts of a Question or an Answer can still be in it.
+
 ## Connect Claude Code
 
 1. Copy the access token (**Copy token** in the window while no questions are open) and add the server with it (here for your user):
